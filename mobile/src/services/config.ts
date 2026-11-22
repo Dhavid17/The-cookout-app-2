@@ -15,5 +15,9 @@ export const firebaseConfig = {
 /** True when the app is built against the real backend. Demo mode (on-device data) otherwise. */
 export const LIVE = !!firebaseConfig.apiKey && !!firebaseConfig.appId;
 
-/** Demo shortcuts (demo accounts, reset button) only ever appear in development demo builds. */
-export const SHOW_DEMO_TOOLS = __DEV__ && !LIVE;
+/**
+ * Demo shortcuts (one-tap demo accounts, reset button) appear only in demo builds: development, or a test
+ * build made with EXPO_PUBLIC_DEMO_TOOLS=1 (the GitHub "Android APK" workflow does this when no Firebase keys
+ * are set). Never in a build connected to the real backend.
+ */
+export const SHOW_DEMO_TOOLS = !LIVE && (__DEV__ || process.env.EXPO_PUBLIC_DEMO_TOOLS === '1');

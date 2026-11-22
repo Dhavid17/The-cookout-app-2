@@ -30,6 +30,18 @@ node scripts/grant-admin.mjs you@example.com    # first admin only; needs gcloud
 
 Push notifications on phones need an EAS project ID (`npx eas-cli init`) and a development or production build.
 
+## Download the Android app
+
+Every push to `main` builds an installable APK on GitHub:
+
+1. Open the repo's **Actions** tab → **Android APK** → the latest green run.
+2. Scroll to **Artifacts** → download `the-cookout-app-android` → unzip → open the `.apk` on your Android phone (allow *Install unknown apps* when asked).
+
+To build on demand, click **Run workflow** on that page. Pushing a tag such as `v2.0.1` also publishes a **GitHub Release** with the APK attached.
+Without secrets you get a demo build (demo data, one-tap demo logins, password `cookout`). The secrets that switch it to the live backend, enable maps and sign with your own key are listed at the top of `.github/workflows/android-build.yml`.
+
+iPhone builds need an Apple Developer account and signing certificates, so use `npx eas-cli build -p ios` for those.
+
 ## Pull requests: CodeRabbit must pass before merging
 
 CodeRabbit reviews every PR using `.coderabbit.yaml`. It focuses on security, logic, edge cases, injection, N+1 queries and anything touching auth, payments or deletion, and it ignores style. Critical findings and the four error-mode checks make it **request changes**. It approves only when the latest commit is clean.
@@ -37,7 +49,7 @@ CodeRabbit reviews every PR using `.coderabbit.yaml`. It focuses on security, lo
 Turn on the block in **GitHub → Settings → Branches → Add rule** for `main`:
 
 1. **Require a pull request before merging** → require **1 approval**, and **Dismiss stale approvals when new commits are pushed**.
-2. **Require status checks to pass** → add `CodeRabbit`, `CodeRabbit approved`, `Mobile app (typecheck + bundle)`, `Backend (typecheck + unit tests)`, `Security rules (users can't reach other users' data)`, `Vulnerable dependencies`, `Secret scan (full history)`. Tick **Require branches to be up to date**.
+2. **Require status checks to pass** → add `CodeRabbit`, `CodeRabbit approved`, `Mobile app (typecheck + bundle)`, `Backend (typecheck + unit tests)`, `Security rules (users can't reach other users' data)`, `Vulnerable dependencies`, `Secret scan (full history)`. (`Build Android APK` can be required too.) Tick **Require branches to be up to date**.
 3. **Require review from Code Owners** (security-sensitive paths in `.github/CODEOWNERS`).
 4. **Do not allow bypassing the above settings**, and block force pushes and deletions.
 

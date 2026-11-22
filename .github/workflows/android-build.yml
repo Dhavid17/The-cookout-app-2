@@ -1,0 +1,155 @@
+name: Android APK
+
+# Builds an installable Android app on GitHub's servers.
+#   • Every push to main  → download the APK from this run's "Artifacts" section (kept 30 days).
+#   • Actions tab → "Android APK" → "Run workflow" → build any branch on demand.
+#   • Push a tag like v2.0.1 → also published as a GitHub Release with the APK (and a Play Store AAB if signed).
+#
+# Optional repository secrets (Settings → Secrets and variables → Actions):
+#   EXPO_PUBLIC_FIREBASE_API_KEY, EXPO_PUBLIC_FIREBASE_APP_ID, EXPO_PUBLIC_FIREBASE_SENDER_ID, EXPO_PUBLIC_STRIPE_KEY
+#       → build talks to the real backend. Without them it's a demo build with one-tap demo logins.
+#   GOOGLE_MAPS_API_KEY → maps render on Android (without it, map areas stay blank).
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+#       → signed with your own upload key (needed for Google Play and for installing updates over each other).
+#         Without them the APK is signed with a throwaway debug key: fine for testing, not for the Play Store.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      demo:
+        description: 'Demo build (ignore Firebase secrets, show demo logins)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults: { run: { working-directory: mobile } }
+    env:
+      NODE_ENV: production
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { persist-credentials: false }
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: 17 }
+
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+
+      - run: npm ci
+
+      - name: Configure build (version, backend keys, maps key)
+        env:
+          FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_APP_ID }}
+          FIREBASE_SENDER_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_SENDER_ID }}
+          STRIPE_KEY: ${{ secrets.EXPO_PUBLIC_STRIPE_KEY }}
+          MAPS_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          FORCE_DEMO: ${{ inputs.demo }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          # versionCode must increase for Android to install an update over the previous build.
+          jq --argjson vc "$RUN_NUMBER" '.expo.android.versionCode = $vc' app.json > app.tmp && mv app.tmp app.json
+          if [ -n "$MAPS_KEY" ]; then
+            jq --arg k "$MAPS_KEY" '.expo.android.config.googleMaps.apiKey = $k' app.json > app.tmp && mv app.tmp app.json
+          fi
+          # Values are written to a git-ignored file for this run only and never printed.
+          if [ -n "$FIREBASE_API_KEY" ] && [ "$FORCE_DEMO" != "true" ]; then
+            {
+              echo "EXPO_PUBLIC_FIREBASE_API_KEY=$FIREBASE_API_KEY"
+              echo "EXPO_PUBLIC_FIREBASE_APP_ID=$FIREBASE_APP_ID"
+              echo "EXPO_PUBLIC_FIREBASE_SENDER_ID=$FIREBASE_SENDER_ID"
+              echo "EXPO_PUBLIC_STRIPE_KEY=$STRIPE_KEY"
+            } > .env.local
+            echo "BUILD_KIND=live" >> "$GITHUB_ENV"
+          else
+            echo "EXPO_PUBLIC_DEMO_TOOLS=1" > .env.local
+            echo "BUILD_KIND=demo" >> "$GITHUB_ENV"
+          fi
+
+      - name: Generate native Android project
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Build release APK
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+
+      - name: Build Play Store bundle (AAB)
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: mobile/android
+        run: ./gradlew bundleRelease --no-daemon
+
+      - name: Sign with upload key (if configured)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p ../out
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          NAME="the-cookout-app-v$(jq -r .expo.version app.json)-${{ github.run_number }}-${BUILD_KIND}"
+          if [ -z "${KEYSTORE_B64:-}" ]; then
+            cp "$APK" "../out/$NAME-debugsigned.apk"
+            echo "::notice::Signed with a debug key (testing only). Add the ANDROID_KEYSTORE_* secrets to sign with your upload key."
+          else
+            KS="$RUNNER_TEMP/upload.jks"
+            echo "$KEYSTORE_B64" | base64 -d > "$KS"
+            BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+            "$BT/zipalign" -f -p 4 "$APK" "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" sign --ks "$KS" --ks-pass env:KS_PASS --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASS \
+              --out "../out/$NAME.apk" "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" verify "../out/$NAME.apk"
+            AAB=android/app/build/outputs/bundle/release/app-release.aab
+            if [ -f "$AAB" ]; then
+              jarsigner -keystore "$KS" -storepass:env KS_PASS -keypass:env KEY_PASS -sigalg SHA256withRSA -digestalg SHA-256 \
+                -signedjar "../out/$NAME.aab" "$AAB" "$KEY_ALIAS"
+            fi
+            rm -f "$KS"
+          fi
+          ls -la ../out
+          {
+            echo "### 📱 The Cookout App — Android build #${{ github.run_number }}"
+            echo ""
+            echo "- Type: **$BUILD_KIND** build ($( [ "$BUILD_KIND" = demo ] && echo 'demo data, one-tap demo logins, password cookout' || echo 'connected to Firebase' ))"
+            echo "- Download: scroll down to **Artifacts** → \`the-cookout-app-android\`, unzip, open the .apk on your phone."
+            echo "- First install: allow *Install unknown apps* for your browser/files app when Android asks."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: the-cookout-app-android
+          path: out/*
+          retention-days: 30
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with: { name: the-cookout-app-android, path: out }
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          files: out/*
+          generate_release_notes: true

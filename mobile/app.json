@@ -20,14 +20,17 @@
     },
     "android": {
       "package": "com.cookoutfamily.app",
-      "edgeToEdgeEnabled": true,
       "adaptiveIcon": {
         "backgroundColor": "#1B1410",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "CAMERA"],
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "CAMERA"
+      ],
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -39,12 +42,45 @@
       "expo-font",
       "expo-secure-store",
       "expo-apple-authentication",
-      ["expo-camera", { "cameraPermission": "The camera scans guest tickets at the door." }],
-      ["expo-location", { "locationWhenInUsePermission": "We use your location to show cookouts and food trucks near you." }],
-      ["expo-image-picker", { "photosPermission": "Pick a cover photo for your event or profile." }],
-      ["expo-notifications", { "color": "#E04E2B" }],
-      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "backgroundColor": "#1B1410", "imageWidth": 160 }],
-      ["@stripe/stripe-react-native", { "merchantIdentifier": "merchant.com.cookoutfamily.app", "enableGooglePay": true }]
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "The camera scans guest tickets at the door."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "We use your location to show cookouts and food trucks near you."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Pick a cover photo for your event or profile."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#E04E2B"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "backgroundColor": "#1B1410",
+          "imageWidth": 160
+        }
+      ],
+      [
+        "@stripe/stripe-react-native",
+        {
+          "merchantIdentifier": "merchant.com.cookoutfamily.app",
+          "enableGooglePay": true
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false
