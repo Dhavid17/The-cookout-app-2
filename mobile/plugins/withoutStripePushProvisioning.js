@@ -1,18 +1,18 @@
 /**
  * Stripe's Android module declares `stripe-android-issuing-push-provisioning`, which depends on Google's
  * `play-services-tapandpay`. Google doesn't publish that library publicly, so release builds fail to resolve it.
- * Stripe only reaches both through reflection (Class.forName), so excluding them just turns the card
- * push-provisioning ("Add to Google Wallet" for issued cards) feature into a no-op. Normal payments are unaffected.
+ * Push provisioning itself is compile-only (never packaged) and Stripe loads Tap and Pay through reflection, so
+ * excluding just `play-services-tapandpay` lets the build resolve. Card push provisioning ("Add to Google Wallet"
+ * for issued cards) stays a no-op, as it already is without the private SDK. Normal payments are unaffected.
  */
 const { withProjectBuildGradle } = require('expo/config-plugins');
 
-const MARKER = '// cookout: exclude Stripe push provisioning';
+const MARKER = '// cookout: exclude unpublished play-services-tapandpay';
 const BLOCK = `
 ${MARKER}
 allprojects {
   configurations.configureEach {
     exclude group: 'com.google.android.gms', module: 'play-services-tapandpay'
-    exclude group: 'com.stripe', module: 'stripe-android-issuing-push-provisioning'
   }
 }
 `;
