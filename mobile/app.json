@@ -80,7 +80,8 @@
           "merchantIdentifier": "merchant.com.cookoutfamily.app",
           "enableGooglePay": true
         }
-      ]
+      ],
+      "./plugins/withoutStripePushProvisioning"
     ],
     "experiments": {
       "typedRoutes": false
