@@ -1,0 +1,156 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit — AI reviewer for every pull request.
+# Goal: catch what breaks in production (security, money, data loss, logic, performance), not style.
+language: en-US
+tone_instructions: >-
+  Be direct. Lead with the production impact, then the fix. Never comment on formatting, naming taste, import order or other style preferences.
+
+reviews:
+  profile: assertive
+  # Merge gate. CodeRabbit requests changes while blocking findings or error-mode checks are open and approves
+  # only the latest reviewed commit once they're resolved. Branch protection requires that approval plus the
+  # `CodeRabbit` check, and .github/workflows/coderabbit-gate.yml double-checks it.
+  auto_approvals:
+    enabled: true
+    # Severity threshold: critical findings block; major and below are advisory (logic/payment/security
+    # problems still block through the error-mode pre-merge checks below).
+    min_blocking_severity: critical
+    # PRs CodeRabbit rates as critical merge risk are never auto-approved — a human must review them.
+    max_merge_risk: high
+    allow_author_approval: false
+  merge_risk_instructions: >-
+    High risk: anything in functions/src (server trust boundary), firestore.rules, storage.rules, firebase.json headers,
+    payments/refunds/payouts, auth and account deletion, .github workflows. Low risk: copy, styling, docs, tests only.
+  review_progress: true
+  fail_commit_status: true
+  high_level_summary: true
+  review_status: true
+  collapse_walkthrough: true
+  poem: false
+  sequence_diagrams: false
+  changed_files_summary: true
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches: ['main', 'develop', 'release/.*']
+  path_filters:
+    - '!**/package-lock.json'
+    - '!**/*.lock'
+    - '!**/node_modules/**'
+    - '!mobile/assets/**'
+    - '!functions/lib/**'
+    - '!mobile/dist/**'
+
+  path_instructions:
+    - path: '**/*'
+      instructions: |
+        Review for architecture and correctness, not syntax or style. Label every finding with a severity:
+        [CRITICAL] exploitable security hole, money lost or double-charged, user data exposed or destroyed, auth bypass, crash on a main path.
+        [HIGH] wrong business logic, unhandled edge case that will happen in production, missing permission check, N+1 query, unbounded read/loop.
+        [MEDIUM] performance or reliability risk under load, missing idempotency/retry handling, weak validation.
+        [LOW] maintainability concerns with real cost. Skip anything purely stylistic.
+        Always check:
+        - Business logic: prices, fees ($2.50 per ticket), stock/plates left, plan limits (Free 5 events, Gold sales/donations, Platinum volunteers/guest lists), trial expiry, refunds, payouts.
+        - Unhandled edge cases: empty/null data, sold out mid-checkout, event already ended or cancelled, time zones, duplicate submissions, retries, concurrent edits, deleted users.
+        - Injection: SQL/NoSQL query construction from user input, string-built queries, regexes from user input, HTML injection/XSS, URL/redirect injection, path traversal in storage paths.
+        - Performance: N+1 Firestore reads in loops, reads without limit(), missing indexes, listeners never unsubscribed, heavy work on the JS thread, re-render loops from unstable selectors.
+        - Secrets: API keys, tokens or credentials in code, logs, error messages or committed files.
+        - Anything that touches AUTH, PAYMENTS or DATA DELETION must be flagged explicitly with the label [SENSITIVE AREA], even if it looks correct, and explained.
+
+    - path: 'functions/src/**'
+      instructions: |
+        This is the trust boundary. Every callable must: call requireUser/requireAdmin first; validate input with zod `.strict()`;
+        compute money server-side from the database (never trust client amounts); check ownership (hostId/userId) of every document it changes;
+        use transactions for read-modify-write (stock, sold counts, roles, status); be idempotent (Stripe idempotency keys, webhook ledger);
+        rate-limit abuse-prone actions; never log secrets or personal data (use lib/log redact); never return raw errors or stack traces.
+        Webhooks must verify the Stripe signature against the raw body before doing anything.
+        Flag any new onRequest endpoint without authentication or signature verification as [CRITICAL].
+
+    - path: '{firestore,storage}.rules'
+      instructions: |
+        Any rule change is [SENSITIVE AREA]. Deny by default. Flag as [CRITICAL] any rule that lets a user read or write another user's
+        documents, write role/plan/status/price/sold/suspended fields, create tickets, or read admin collections without the admin claim AND MFA.
+        Require that tests/rules/rules.test.ts gains a test proving the new rule (both allowed and denied cases).
+
+    - path: 'mobile/src/**'
+      instructions: |
+        Client code is untrusted — flag any security decision made only on the client. Auth tokens must use the encrypted secure storage
+        adapter (native) / IndexedDB (web), never AsyncStorage or localStorage. Notification hrefs must go through safeHref().
+        Zustand selectors that return new arrays/objects must keep shallow equality. Flag debug tools or demo accounts that could ship
+        outside __DEV__ demo builds.
+
+    - path: '.github/**'
+      instructions: |
+        Flag workflows that use pull_request_target with checkout of PR code, unpinned third-party actions with write permissions,
+        secrets exposed to forks, or permissions broader than needed. Any weakening of required checks is [CRITICAL].
+
+  pre_merge_checks:
+    # Only requested reviewers may override a failing check — the PR author cannot wave it through.
+    override_requested_reviewers_only: true
+    title:
+      mode: warning
+    description:
+      mode: warning
+    custom_checks:
+      - name: 'No critical security issues'
+        mode: error
+        instructions: |
+          Fail if the PR introduces or leaves any of: auth or permission bypass; a callable/HTTP endpoint without requireUser/requireAdmin or
+          signature verification; client-trusted prices or amounts; SQL/NoSQL/command injection; XSS or open redirect; secrets, keys or
+          tokens committed or logged; tokens stored in AsyncStorage/localStorage; Firestore/Storage rules that expose another user's data.
+          Pass otherwise. Explain each failure with file and line.
+      - name: 'Payments and data deletion are safe'
+        mode: error
+        instructions: |
+          If the PR touches payments (Stripe, checkout, refunds, payouts, fees, plans) or deletes data: fail unless amounts are computed on
+          the server, Stripe calls use idempotency keys, webhooks verify signatures and are idempotent, refunds/deletions are scoped to the
+          caller's own records (or an admin with an audit log entry), and failures cannot double-charge or lose data. Pass if not touched.
+      - name: 'Logic and edge cases'
+        mode: error
+        instructions: |
+          Fail if a changed code path has a business-logic error or an unhandled edge case likely in production: overselling, negative
+          stock, wrong fee/plan gating, missing cancelled/ended-event handling, race conditions without a transaction, unbounded loops,
+          or a missing null check that crashes a main flow. Pass otherwise.
+      - name: 'No N+1 or unbounded queries'
+        mode: warning
+        instructions: |
+          Warn when a change performs database reads inside a loop over another query's results, queries without limit(), or adds a
+          Firestore query that needs a composite index missing from firestore.indexes.json.
+      - name: 'Rules changes are tested'
+        mode: error
+        instructions: |
+          If firestore.rules or storage.rules changed, fail unless tests/rules/rules.test.ts was updated with tests for the change.
+          Pass if neither rules file changed.
+
+  tools:
+    gitleaks:
+      enabled: true
+    semgrep:
+      enabled: true
+    eslint:
+      enabled: false
+    biome:
+      enabled: false
+    markdownlint:
+      enabled: false
+    actionlint:
+      enabled: true
+    osvScanner:
+      enabled: true
+    trufflehog:
+      enabled: true
+    zizmor:
+      enabled: true
+    opengrep:
+      enabled: true
+    reactDoctor:
+      enabled: true
+    dotenvLint:
+      enabled: true
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  learnings:
+    scope: local

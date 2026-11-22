@@ -1,0 +1,139 @@
+import React, { useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
+import Animated, { FadeIn, ZoomIn, useAnimatedStyle, withSequence, withSpring } from 'react-native-reanimated';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { Button, Card, Chip, Divider, IconBtn, Row, Txt, tap } from '@/components/ui';
+import { EmberField } from '@/components/motion';
+import { useApp, useEvent } from '@/store/app';
+import { useTheme } from '@/theme/ThemeProvider';
+import { palette } from '@/theme/tokens';
+import { money2, SERVICE_FEE, fullDate, clock } from '@/lib/format';
+import { usePay } from '@/services/payments';
+import { localAlert } from '@/services/notifications';
+import type { Ticket } from '@/data/types';
+
+export default function Checkout() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const e = useEvent(id);
+  const { c } = useTheme();
+  const insets = useSafeAreaInsets();
+  const pay = usePay();
+  const [qty, setQty] = useState<Record<string, number>>(() => (e?.items[0] ? { [e.items[0].id]: 1 } : {}));
+  const [donation, setDonation] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [done, setDone] = useState<Ticket | null>(null);
+  if (!e) return null;
+
+  const count = Object.values(qty).reduce((a, b) => a + b, 0);
+  const subtotal = e.items.reduce((a, i) => a + (qty[i.id] ?? 0) * i.price, 0) + donation;
+  const fee = count * SERVICE_FEE;
+  const total = subtotal + fee;
+
+  const submit = async () => {
+    setBusy(true); setErr('');
+    const r = await pay({ amount: total, label: e.title, metadata: { eventId: e.id } });
+    setBusy(false);
+    if (!r.ok) { if (!r.cancelled) setErr(r.error); return; }
+    const t = useApp.getState().purchase(e.id, Object.entries(qty).map(([itemId, q]) => ({ itemId, qty: q })), donation);
+    if (t) { tap('success'); setDone(t); localAlert('You’re all set 🔥', `${count} item${count > 1 ? 's' : ''} for ${e.title}. Show your QR at the door.`, `/ticket/${t.id}`); }
+  };
+
+  if (done) return <Success ticket={done} />;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <Row style={{ padding: 20, paddingTop: insets.top + 10, justifyContent: 'space-between' }}>
+        <View style={{ flex: 1 }}>
+          <Txt v="label" muted>Checkout</Txt>
+          <Txt v="h1" numberOfLines={1}>{e.title}</Txt>
+          <Txt v="small" muted>{fullDate(e.start)} · {clock(e.start)}</Txt>
+        </View>
+        <IconBtn name="close" label="Close" onPress={() => router.back()} />
+      </Row>
+      <ScrollView contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 40 }}>
+        {e.items.map((it) => {
+          const left = it.qty - it.sold;
+          const q = qty[it.id] ?? 0;
+          const set = (n: number) => { tap(); setQty({ ...qty, [it.id]: Math.max(0, Math.min(left, Math.min(10, n))) }); };
+          return (
+            <Card key={it.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, opacity: left === 0 ? 0.5 : 1 }}>
+              <View style={{ flex: 1 }}>
+                <Txt v="h3">{it.name}</Txt>
+                <Txt v="small" muted>{money2(it.price)} · {left === 0 ? 'Sold out' : `${left} left`}</Txt>
+              </View>
+              <Row gap={4} style={{ backgroundColor: c.surfaceAlt, borderRadius: 999, padding: 4 }}>
+                <Stepper icon="remove" onPress={() => set(q - 1)} disabled={q === 0} label={`Fewer ${it.name}`} />
+                <Animated.View key={q} entering={ZoomIn.springify()}><Txt v="h3" style={{ minWidth: 26, textAlign: 'center' }}>{q}</Txt></Animated.View>
+                <Stepper icon="add" onPress={() => set(q + 1)} disabled={q >= left || q >= 10} label={`More ${it.name}`} />
+              </Row>
+            </Card>
+          );
+        })}
+
+        {e.donations && (
+          <Card style={{ gap: 10 }}>
+            <Row gap={8}><Ionicons name="heart" size={18} color={c.accent} /><Txt v="h3">Add a donation</Txt></Row>
+            <Txt v="small" muted>100% goes to the host’s cause.</Txt>
+            <Row gap={8} style={{ flexWrap: 'wrap' }}>
+              {[0, 5, 10, 25].map((d) => <Chip key={d} label={d === 0 ? 'None' : `$${d}`} active={donation === d} onPress={() => setDonation(d)} />)}
+            </Row>
+          </Card>
+        )}
+
+        <Card tone="alt" style={{ gap: 10 }}>
+          <Line label="Subtotal" value={money2(subtotal)} />
+          <Line label={`Service fee (${count} × ${money2(SERVICE_FEE)})`} value={money2(fee)} />
+          <Divider />
+          <Line label="Total" value={money2(total)} bold />
+        </Card>
+        <Row gap={8} style={{ justifyContent: 'center' }}>
+          <Ionicons name="lock-closed" size={13} color={c.muted} />
+          <Txt v="small" muted>Secure card payment by Stripe. Apple Pay & Google Pay supported.</Txt>
+        </Row>
+        {!!err && <Txt color={c.danger} center>{err}</Txt>}
+      </ScrollView>
+      <View style={{ padding: 20, paddingBottom: insets.bottom + 16, borderTopWidth: 1, borderColor: c.line }}>
+        <Button title={count === 0 && !donation ? 'Pick at least one' : `Pay ${money2(total)}`} icon="card-outline" disabled={count === 0 && !donation} loading={busy} onPress={submit} />
+      </View>
+    </View>
+  );
+}
+
+function Stepper({ icon, onPress, disabled, label }: { icon: 'add' | 'remove'; onPress: () => void; disabled?: boolean; label: string }) {
+  const { c } = useTheme();
+  return (
+    <Pressable onPress={onPress} disabled={disabled} accessibilityLabel={label} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: disabled ? 'transparent' : c.ink, alignItems: 'center', justifyContent: 'center' }}>
+      <Ionicons name={icon} size={18} color={disabled ? c.muted : c.bg} />
+    </Pressable>
+  );
+}
+
+function Line({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
+  return <Row style={{ justifyContent: 'space-between' }}><Txt v={bold ? 'h3' : 'body'} muted={!bold}>{label}</Txt><Txt v={bold ? 'h2' : 'bodyStrong'}>{value}</Txt></Row>;
+}
+
+function Success({ ticket }: { ticket: Ticket }) {
+  const insets = useSafeAreaInsets();
+  const a = useAnimatedStyle(() => ({ transform: [{ rotate: withSequence(withSpring('-12deg'), withSpring('6deg'), withSpring('0deg')) }] }));
+  return (
+    <View style={{ flex: 1, backgroundColor: palette.collard }}>
+      <EmberField count={30} color={palette.mustard} />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 16 }}>
+        <Animated.View entering={ZoomIn.springify().damping(9)} style={[{ width: 130, height: 130, borderRadius: 65, backgroundColor: palette.cream, alignItems: 'center', justifyContent: 'center' }, a]}>
+          <Ionicons name="restaurant" size={56} color={palette.collard} />
+        </Animated.View>
+        <Animated.View entering={FadeIn.delay(300)} style={{ alignItems: 'center', gap: 8 }}>
+          <Txt v="hero" color={palette.cream} center>Plate{'\n'}secured.</Txt>
+          <Txt color={palette.cream} center style={{ opacity: 0.9 }}>Your QR code is in Tickets. Show it at the door and they’ll check you in.</Txt>
+        </Animated.View>
+      </View>
+      <View style={{ padding: 24, paddingBottom: insets.bottom + 20, gap: 10 }}>
+        <Button kind="ink" title="View my ticket" icon="qr-code-outline" onPress={() => router.replace(`/ticket/${ticket.id}`)} />
+        <Button kind="ghost" title="Done" onPress={() => router.back()} style={{ borderColor: 'rgba(255,249,240,0.4)' }} />
+      </View>
+    </View>
+  );
+}

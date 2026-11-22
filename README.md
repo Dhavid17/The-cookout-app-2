@@ -1,0 +1,48 @@
+# The Cookout App
+
+Find, buy and host cookouts — fish fries, block parties, food trucks and backyard plate sales.
+
+```
+mobile/        Expo (React Native) app for Android, iPhone and web — guests, hosts, admins
+functions/     Firebase Cloud Functions — every privileged action, Stripe, push, reminders, payouts
+tests/rules/   Tests proving users can't reach each other's data (run against the emulators in CI)
+firestore.rules · storage.rules · firebase.json (hosting + security headers)
+.coderabbit.yaml · .github/workflows (CI + CodeRabbit merge gate)
+docs/SECURITY_AUDIT.md
+```
+
+## Run
+
+```bash
+cd mobile && npm install && npx expo start      # demo mode: on-device data, no keys needed
+cd functions && npm install && npm test         # backend unit tests
+```
+
+Live mode: copy `mobile/.env.example` to `mobile/.env.local` and fill in the Firebase web config. Then deploy:
+
+```bash
+firebase functions:secrets:set STRIPE_SECRET_KEY
+firebase functions:secrets:set STRIPE_WEBHOOK_SECRET
+cd mobile && npx expo export --platform web && cd ..
+firebase deploy
+node scripts/grant-admin.mjs you@example.com    # first admin only; needs gcloud application-default login
+```
+
+Push notifications on phones need an EAS project ID (`npx eas-cli init`) and a development or production build.
+
+## Pull requests: CodeRabbit must pass before merging
+
+CodeRabbit reviews every PR using `.coderabbit.yaml`. It focuses on security, logic, edge cases, injection, N+1 queries and anything touching auth, payments or deletion, and it ignores style. Critical findings and the four error-mode checks make it **request changes**. It approves only when the latest commit is clean.
+
+Turn on the block in **GitHub → Settings → Branches → Add rule** for `main`:
+
+1. **Require a pull request before merging** → require **1 approval**, and **Dismiss stale approvals when new commits are pushed**.
+2. **Require status checks to pass** → add `CodeRabbit`, `CodeRabbit approved`, `Mobile app (typecheck + bundle)`, `Backend (typecheck + unit tests)`, `Security rules (users can't reach other users' data)`, `Vulnerable dependencies`, `Secret scan (full history)`. Tick **Require branches to be up to date**.
+3. **Require review from Code Owners** (security-sensitive paths in `.github/CODEOWNERS`).
+4. **Do not allow bypassing the above settings**, and block force pushes and deletions.
+
+Also enable **Settings → Code security → Secret scanning + Push protection** and **Dependabot alerts**. Error-mode pre-merge checks and approvals need a CodeRabbit Pro plan.
+
+## Security
+
+See [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) for what is enforced, where, and the launch checklist. Report issues to programming@cookoutfamily.com.

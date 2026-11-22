@@ -1,0 +1,145 @@
+rules_version = '2';
+
+// The Cookout App — Firestore security rules.
+//
+// Principles:
+//  1. Deny by default. Anything not matched below is unreadable and unwritable.
+//  2. Every privileged change (money, status, roles, deletions, other people's records) goes through a
+//     Cloud Function that re-checks permissions server-side. Clients may only write a few fields on
+//     documents they own.
+//  3. Signed-in users must have a verified email and must not be suspended.
+//  4. Admin = custom claim set by the Admin SDK only, plus a second sign-in factor (MFA).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+    function verified() {
+      return signedIn() && request.auth.token.email_verified == true && !('suspended' in request.auth.token && request.auth.token.suspended == true);
+    }
+    function isSelf(uid) {
+      return verified() && request.auth.uid == uid;
+    }
+    function isAdmin() {
+      return verified()
+        && request.auth.token.admin == true
+        && request.auth.token.firebase.sign_in_second_factor != null;
+    }
+    // Only these keys changed between the old and new document.
+    function onlyChanged(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+    function str(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    // ---------- users (private profile) ----------
+    // Owner can read their own private profile. Owner may edit only presentation fields and preferences;
+    // role, plan, trial, Stripe, suspension and email are server-managed.
+    match /users/{uid} {
+      allow read: if isSelf(uid) || isAdmin();
+      allow create, delete: if false; // created by the auth trigger, deleted by deleteAccount()
+      allow update: if isSelf(uid)
+        && onlyChanged(['name', 'avatarUri', 'bio', 'area', 'interests', 'notif', 'blocked', 'groupName', 'updatedAt'])
+        && str(request.resource.data.name, 60)
+        && (!('bio' in request.resource.data) || str(request.resource.data.bio, 240))
+        && (!('area' in request.resource.data) || str(request.resource.data.area, 80))
+        && (!('groupName' in request.resource.data) || request.resource.data.groupName == null || str(request.resource.data.groupName, 60))
+        && (!('interests' in request.resource.data) || (request.resource.data.interests is list && request.resource.data.interests.size() <= 12))
+        && (!('blocked' in request.resource.data) || (request.resource.data.blocked is list && request.resource.data.blocked.size() <= 500))
+        && (!('avatarUri' in request.resource.data) || request.resource.data.avatarUri == null
+            || request.resource.data.avatarUri.matches('^https://firebasestorage\\.googleapis\\.com/.*'));
+
+      // Bookmarks: owner only.
+      match /saved/{eventId} {
+        allow read, delete: if isSelf(uid);
+        allow create: if isSelf(uid) && request.resource.data.keys().hasOnly(['createdAt']);
+        allow update: if false;
+      }
+      // Push tokens, Stripe ids etc. Server only.
+      match /private/{doc} {
+        allow read, write: if false;
+      }
+    }
+
+    // ---------- public profiles (no email, no plan, no Stripe) ----------
+    match /profiles/{uid} {
+      allow read: if verified();
+      allow write: if false; // mirrored from /users by a trigger
+    }
+
+    // ---------- events ----------
+    function eventVisible(e) {
+      return e.status == 'approved' || e.status == 'cancelled';
+    }
+    match /events/{eventId} {
+      allow read: if verified() && (eventVisible(resource.data) || resource.data.hostId == request.auth.uid || isAdmin());
+      allow write: if false; // saveEvent / adminReviewEvent / cancelEvent functions
+
+      // Exact address of private events: host, admin, or a guest the host accepted.
+      match /secure/venue {
+        allow read: if verified() && (
+          get(/databases/$(database)/documents/events/$(eventId)).data.hostId == request.auth.uid
+          || isAdmin()
+          || get(/databases/$(database)/documents/requests/$(eventId + '_' + request.auth.uid)).data.status == 'accepted');
+        allow write: if false;
+      }
+    }
+
+    // ---------- tickets (plates, tickets, RSVPs) ----------
+    match /tickets/{ticketId} {
+      allow read: if verified() && (resource.data.userId == request.auth.uid || resource.data.hostId == request.auth.uid || isAdmin());
+      allow write: if false; // created only by the Stripe webhook / rsvp(); check-in by checkIn()
+    }
+
+    // ---------- private-event requests: id = `${eventId}_${uid}` ----------
+    match /requests/{requestId} {
+      allow read: if verified() && (resource.data.userId == request.auth.uid || resource.data.hostId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    // ---------- reviews ----------
+    match /reviews/{reviewId} {
+      allow read: if verified() && (resource.data.status == 'approved' || resource.data.userId == request.auth.uid || isAdmin());
+      allow write: if false; // addReview / moderateReview
+    }
+
+    // ---------- messages ----------
+    match /threads/{threadId} {
+      allow read: if verified() && request.auth.uid in resource.data.members;
+      // Members may only move their own read marker.
+      allow update: if verified() && request.auth.uid in resource.data.members
+        && onlyChanged(['readBy'])
+        && request.resource.data.readBy.diff(resource.data.readBy).affectedKeys().hasOnly([request.auth.uid]);
+      allow create, delete: if false;
+
+      match /messages/{messageId} {
+        // Messages from someone the recipient blocked are stored hidden and only their sender can read them.
+        allow read: if verified() && request.auth.uid in get(/databases/$(database)/documents/threads/$(threadId)).data.members
+          && (resource.data.hidden != true || resource.data.from == request.auth.uid);
+        allow write: if false; // sendMessage() enforces blocks, rate limits and push
+      }
+    }
+
+    // ---------- notifications (in-app inbox) ----------
+    match /notifications/{id} {
+      allow read: if verified() && resource.data.userId == request.auth.uid;
+      allow update: if verified() && resource.data.userId == request.auth.uid
+        && onlyChanged(['read']) && request.resource.data.read == true;
+      allow create, delete: if false;
+    }
+
+    // ---------- admin-only collections ----------
+    match /reports/{id}   { allow read: if isAdmin(); allow write: if false; }
+    match /support/{id}   { allow read: if isAdmin(); allow write: if false; }
+    match /auditLog/{id}  { allow read: if isAdmin(); allow write: if false; }
+
+    // ---------- server-only bookkeeping ----------
+    match /rateLimits/{id}    { allow read, write: if false; }
+    match /webhookEvents/{id} { allow read, write: if false; }
+    match /reminders/{id}     { allow read, write: if false; }
+  }
+}

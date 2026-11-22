@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mobile:
+    name: Mobile app (typecheck + bundle)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - name: Web bundle builds and contains no Google Fonts links
+        run: |
+          npx expo export --platform web --output-dir dist
+          if grep -rIl "fonts.googleapis.com\|fonts.gstatic.com" dist; then echo "::error::Google Fonts link found"; exit 1; fi
+      - name: No debug tooling or demo shortcuts outside dev builds
+        run: |
+          if grep -rn "console\.\(log\|debug\)" src; then echo "::error::Remove console logging"; exit 1; fi
+          if grep -rn "SHOW_DEMO_TOOLS\s*=\s*true" src; then echo "::error::Demo tools forced on"; exit 1; fi
+
+  functions:
+    name: Backend (typecheck + unit tests)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: functions } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: functions/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  rules:
+    name: Security rules (users can't reach other users' data)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: tests/rules } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: tests/rules/package-lock.json }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npx firebase emulators:exec --only firestore,storage --project demo-cookout --config ../../firebase.json "npx vitest run"
+
+  dependencies:
+    name: Vulnerable dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: 22 }
+      - name: npm audit (production dependencies, high and critical fail)
+        run: |
+          for d in mobile functions; do echo "== $d"; (cd $d && npm audit --omit=dev --audit-level=high); done
+
+  secrets:
+    name: Secret scan (full history)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }} # only needed for organisation-owned repos
+      - name: No committed env files or service-account keys
+        run: |
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$'; then echo "::error::.env file committed"; exit 1; fi
+          if git ls-files | grep -Ei 'service-account|firebase-adminsdk|\.pem$|\.p12$|\.p8$|\.jks$|\.key$'; then echo "::error::Key file committed"; exit 1; fi

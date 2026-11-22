@@ -1,0 +1,80 @@
+import { onRequest } from 'firebase-functions/v2/https';
+import type Stripe from 'stripe';
+import { db, nowIso } from '../lib/core';
+import { log } from '../lib/log';
+import { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, stripe } from '../lib/stripe';
+import { fulfilOrder } from '../callable/orders';
+import { addDays } from '../lib/time';
+import { notify } from '../lib/notify';
+
+/**
+ * Stripe webhook. Every request is verified against the signing secret using the raw body; unsigned or
+ * tampered requests get 400 and do nothing. Each event id is processed once (idempotency ledger).
+ */
+export const stripeWebhook = onRequest({ secrets: [STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET], cors: false, maxInstances: 10 }, async (req, res) => {
+  if (req.method !== 'POST') { res.status(405).send('Method not allowed'); return; }
+  const sig = req.header('stripe-signature');
+  if (!sig) { res.status(400).send('Missing signature'); return; }
+  let event: Stripe.Event;
+  try {
+    event = stripe().webhooks.constructEvent(req.rawBody, sig, STRIPE_WEBHOOK_SECRET.value(), 300);
+  } catch {
+    log.warn('stripe webhook signature rejected', { ip: req.ip });
+    res.status(400).send('Invalid signature');
+    return;
+  }
+
+  const ledger = db.doc(`webhookEvents/${event.id}`);
+  try {
+    await ledger.create({ type: event.type, receivedAt: nowIso() });
+  } catch {
+    res.status(200).send('duplicate'); // already handled
+    return;
+  }
+
+  try {
+    switch (event.type) {
+      case 'payment_intent.succeeded': {
+        const pi = event.data.object as Stripe.PaymentIntent;
+        const md = pi.metadata ?? {};
+        if (md.kind === 'order') {
+          const r = await fulfilOrder({ id: pi.id, amount: pi.amount, metadata: md });
+          log.info('order fulfilled', { pi: pi.id, result: r });
+        } else if (md.kind === 'boost') {
+          const ref = db.doc(`events/${md.eventId}`);
+          await db.runTransaction(async (tx) => {
+            const e = (await tx.get(ref)).data();
+            if (!e || e.hostId !== md.uid) return;
+            const from = e.featuredUntil && new Date(e.featuredUntil) > new Date() ? new Date(e.featuredUntil) : new Date();
+            tx.update(ref, { featuredUntil: addDays(from, Number(md.days)).toISOString() });
+          });
+          await notify(md.uid, 'system', 'You’re featured!', `Your event is in the Featured strip for ${md.days} days.`, `/event/${md.eventId}`);
+        }
+        break;
+      }
+      case 'charge.refunded': {
+        const ch = event.data.object as Stripe.Charge;
+        const piId = typeof ch.payment_intent === 'string' ? ch.payment_intent : ch.payment_intent?.id;
+        if (piId && ch.refunded) {
+          const t = db.doc(`tickets/pi_${piId}`);
+          if ((await t.get()).exists) await t.update({ refundedAt: nowIso() });
+        }
+        break;
+      }
+      case 'account.updated': {
+        const acct = event.data.object as Stripe.Account;
+        const uid = acct.metadata?.uid;
+        if (uid) await db.doc(`users/${uid}`).update({ stripeConnected: !!(acct.charges_enabled || acct.payouts_enabled), updatedAt: nowIso() });
+        break;
+      }
+      default:
+        break;
+    }
+    await ledger.update({ processedAt: nowIso() });
+    res.status(200).send('ok');
+  } catch (err) {
+    log.error('stripe webhook processing failed', { type: event.type, id: event.id, err: String(err) });
+    await ledger.delete(); // let Stripe retry
+    res.status(500).send('retry');
+  }
+});

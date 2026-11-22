@@ -1,0 +1,7 @@
+# Security-sensitive areas need the owner's review in addition to CodeRabbit.
+/functions/            @Dhavid17
+/firestore.rules       @Dhavid17
+/storage.rules         @Dhavid17
+/firebase.json         @Dhavid17
+/.github/              @Dhavid17
+/.coderabbit.yaml      @Dhavid17

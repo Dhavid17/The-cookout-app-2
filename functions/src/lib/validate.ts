@@ -1,0 +1,58 @@
+import { z } from 'zod';
+import { HttpsError } from 'firebase-functions/v2/https';
+
+/** Strip HTML tags, control characters and zero-width characters; collapse whitespace. Output is plain text. */
+export function clean(s: string, max: number) {
+  return s
+    .replace(/<[^>]*>/g, '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u2028\u2029\uFEFF]/g, '')
+    .replace(/[ \t]+/g, ' ')
+    .trim()
+    .slice(0, max);
+}
+
+export const text = (min: number, max: number) => z.string().transform((s) => clean(s, max)).pipe(z.string().min(min).max(max));
+export const id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/, 'Invalid id');
+export const isoDate = z.string().datetime({ offset: true }).or(z.string().datetime());
+export const httpsUrl = z.string().url().max(1000).refine((u) => u.startsWith('https://firebasestorage.googleapis.com/'), 'Uploads must come from app storage');
+
+export const CATEGORIES = ['Food', 'Music', 'Sports', 'Fundraiser', 'Food Truck', 'Community', 'Church'] as const;
+export const MOTIFS = ['sun', 'flame', 'stripes', 'dots', 'wave', 'checker'] as const;
+
+export const saleItem = z.object({
+  id: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/),
+  name: text(1, 60),
+  description: text(0, 140).optional(),
+  kind: z.enum(['plate', 'ticket']),
+  price: z.number().min(0.5).max(500).multipleOf(0.01),
+  qty: z.number().int().min(1).max(10000),
+});
+
+export const eventInput = z.object({
+  id: id.optional(),
+  title: text(3, 40),
+  tagline: text(0, 50).optional(),
+  category: z.enum(CATEGORIES),
+  description: text(20, 800),
+  start: isoDate,
+  end: isoDate,
+  venue: z.object({ name: text(1, 80), address: text(5, 160), lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }),
+  capacity: z.number().int().min(1).max(100000),
+  items: z.array(saleItem).max(10),
+  isFree: z.boolean(),
+  isPrivate: z.boolean(),
+  donations: z.boolean(),
+  flyer: z.object({ palette: z.number().int().min(0).max(6), motif: z.enum(MOTIFS) }),
+  coverUri: httpsUrl.optional(),
+  submit: z.boolean(),
+}).strict();
+
+/** Parse callable input or throw a clean `invalid-argument` (never echo raw input back). */
+export function parse<T extends z.ZodTypeAny>(schema: T, data: unknown): z.infer<T> {
+  const r = schema.safeParse(data);
+  if (!r.success) {
+    const first = r.error.issues[0];
+    throw new HttpsError('invalid-argument', `${first.path.join('.') || 'input'}: ${first.message}`);
+  }
+  return r.data;
+}

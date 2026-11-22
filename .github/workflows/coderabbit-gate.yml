@@ -1,0 +1,43 @@
+name: CodeRabbit gate
+
+# Required status check: passes only when CodeRabbit's latest review on the current head commit is an approval.
+# CodeRabbit approves only when no blocking (critical) findings remain and all error-mode pre-merge checks pass
+# (see .coderabbit.yaml). A new push resets the gate until CodeRabbit reviews the new commit.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: coderabbit-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: CodeRabbit approved
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const head = pr.head.sha;
+            const deadline = Date.now() + 25 * 60 * 1000;
+            while (true) {
+              const reviews = await github.paginate(github.rest.pulls.listReviews, { ...context.repo, pull_number: pr.number, per_page: 100 });
+              const bot = reviews.filter((r) => r.user && r.user.login === 'coderabbitai[bot]' && ['APPROVED', 'CHANGES_REQUESTED'].includes(r.state));
+              const latest = bot[bot.length - 1];
+              if (latest && latest.commit_id === head) {
+                if (latest.state === 'APPROVED') { core.info('CodeRabbit approved the latest commit.'); return; }
+                core.setFailed('CodeRabbit requested changes. Resolve the blocking findings / failing pre-merge checks and push again.');
+                return;
+              }
+              if (Date.now() > deadline) { core.setFailed('CodeRabbit has not reviewed the latest commit yet. Re-run this check once its review finishes.'); return; }
+              core.info('Waiting for CodeRabbit to review the latest commit…');
+              await new Promise((r) => setTimeout(r, 30000));
+            }

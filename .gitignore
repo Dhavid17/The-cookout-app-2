@@ -1,0 +1,44 @@
+# dependencies
+node_modules/
+
+# builds
+functions/lib/
+mobile/dist/
+mobile/web-build/
+mobile/.expo/
+mobile/expo-env.d.ts
+*.tsbuildinfo
+
+# secrets — never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.p8
+*.p12
+*.key
+*.jks
+*.mobileprovision
+service-account*.json
+*-firebase-adminsdk-*.json
+google-services.json
+GoogleService-Info.plist
+.runtimeconfig.json
+functions/.secret.local
+
+# firebase
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+database-debug.log*
+pubsub-debug.log*
+
+# native (generated)
+mobile/ios/
+mobile/android/
+
+# misc
+.DS_Store
+npm-debug.*
+.metro-health-check*

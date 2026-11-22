@@ -1,0 +1,53 @@
+{
+  "expo": {
+    "name": "The Cookout App",
+    "slug": "the-cookout-app",
+    "scheme": "cookout",
+    "version": "2.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#F4ECDF",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.cookoutfamily.app",
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "We use your location to show cookouts and food trucks near you.",
+        "NSCameraUsageDescription": "The camera scans guest tickets at the door.",
+        "NSPhotoLibraryUsageDescription": "Pick a cover photo for your event or profile."
+      }
+    },
+    "android": {
+      "package": "com.cookoutfamily.app",
+      "edgeToEdgeEnabled": true,
+      "adaptiveIcon": {
+        "backgroundColor": "#1B1410",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "CAMERA"],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-secure-store",
+      "expo-apple-authentication",
+      ["expo-camera", { "cameraPermission": "The camera scans guest tickets at the door." }],
+      ["expo-location", { "locationWhenInUsePermission": "We use your location to show cookouts and food trucks near you." }],
+      ["expo-image-picker", { "photosPermission": "Pick a cover photo for your event or profile." }],
+      ["expo-notifications", { "color": "#E04E2B" }],
+      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "backgroundColor": "#1B1410", "imageWidth": 160 }],
+      ["@stripe/stripe-react-native", { "merchantIdentifier": "merchant.com.cookoutfamily.app", "enableGooglePay": true }]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

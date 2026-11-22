@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// Uploads are limited to images, 5 MB, in the uploader's own folder. Nothing is world-listable.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && !('suspended' in request.auth.token && request.auth.token.suspended == true);
+    }
+    function isImage() {
+      return request.resource.contentType.matches('image/(jpeg|png|webp|heic)')
+        && request.resource.size < 5 * 1024 * 1024;
+    }
+
+    // Profile photos: anyone signed in can view; only the owner can write.
+    match /avatars/{uid}/{file} {
+      allow read: if verified();
+      allow write: if verified() && request.auth.uid == uid && file.matches('[A-Za-z0-9_-]{1,64}\\.(jpg|jpeg|png|webp|heic)') && isImage();
+      allow delete: if verified() && request.auth.uid == uid;
+    }
+
+    // Event cover photos, uploaded by the host before submitting the event.
+    match /covers/{uid}/{file} {
+      allow read: if verified();
+      allow write: if verified() && request.auth.uid == uid && file.matches('[A-Za-z0-9_-]{1,64}\\.(jpg|jpeg|png|webp|heic)') && isImage();
+      allow delete: if verified() && request.auth.uid == uid;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
