@@ -20,6 +20,7 @@ export default function Scan() {
   const [result, setResult] = useState<Result | null>(null);
   const [manual, setManual] = useState(false);
   const [code, setCode] = useState('');
+  const [torch, setTorch] = useState(false);
   const lock = useRef(false);
   const users = useApp((s) => s.users);
   const stats = useApp((s) => { const t = s.tickets.filter((x) => x.eventId === id); return { all: t.length, in: t.filter((x) => x.checkedInAt).length }; });
@@ -46,7 +47,7 @@ export default function Scan() {
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       {perm?.granted && !manual ? (
-        <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={({ data }) => handle(data)} />
+        <CameraView style={StyleSheet.absoluteFill} facing="back" enableTorch={torch} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={({ data }) => handle(data)} />
       ) : null}
 
       <Row style={{ position: 'absolute', top: insets.top + 8, left: 16, right: 16, justifyContent: 'space-between' }}>
@@ -54,7 +55,10 @@ export default function Scan() {
         <View style={{ backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 }}>
           <Txt v="bodyStrong" color={palette.cream}>{stats.in}/{stats.all} checked in</Txt>
         </View>
-        <IconBtn name={manual ? 'camera-outline' : 'keypad-outline'} tone="glass" label={manual ? 'Use camera' : 'Enter code'} onPress={() => setManual(!manual)} />
+        <Row gap={8}>
+          {!manual && perm?.granted && <IconBtn name={torch ? 'flash' : 'flash-outline'} tone="glass" label={torch ? 'Turn off flashlight' : 'Turn on flashlight'} onPress={() => setTorch(!torch)} />}
+          <IconBtn name={manual ? 'camera-outline' : 'keypad-outline'} tone="glass" label={manual ? 'Use camera' : 'Enter code'} onPress={() => setManual(!manual)} />
+        </Row>
       </Row>
 
       {!manual && perm?.granted && (

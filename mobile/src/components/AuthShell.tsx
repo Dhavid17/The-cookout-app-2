@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, View, useWindowDimensions }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Row, Txt } from './ui';
+import { BrandMark, Row, Txt } from './ui';
 import { EmberField } from './motion';
 import { FlyerArt } from './Flyer';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -23,7 +23,7 @@ export function AuthShell({ kicker, title, children, back }: { kicker: string; t
           <EmberField count={12} height={headH} />
           <View style={{ position: 'absolute', top: insets.top + 12, left: 20, right: 20 }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              {back ?? <Row gap={8}><Ionicons name="flame" size={22} color={palette.ember} /><Txt v="h3" color={palette.paper}>The Cookout</Txt></Row>}
+              {back ?? <BrandMark />}
             </Row>
           </View>
           <Animated.View entering={FadeInDown.duration(500)} style={{ position: 'absolute', left: 24, right: 24, bottom: 34, gap: 6 }}>

@@ -2,7 +2,10 @@
   "expo": {
     "name": "The Cookout App",
     "slug": "the-cookout-app",
-    "scheme": "cookout",
+    "scheme": [
+      "thecookout",
+      "cookout"
+    ],
     "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -10,7 +13,7 @@
     "backgroundColor": "#F4ECDF",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.cookoutfamily.app",
+      "bundleIdentifier": "com.thecookout.app",
       "usesAppleSignIn": true,
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "We use your location to show cookouts and food trucks near you.",
@@ -19,19 +22,35 @@
       }
     },
     "android": {
-      "package": "com.cookoutfamily.app",
+      "package": "com.thecookout.app",
       "adaptiveIcon": {
-        "backgroundColor": "#1B1410",
+        "backgroundColor": "#F5267F",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "permissions": [
-        "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
         "CAMERA"
       ],
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "thecookout",
+              "host": "thecookout.com"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -63,21 +82,21 @@
       [
         "expo-notifications",
         {
-          "color": "#E04E2B"
+          "color": "#F5267F"
         }
       ],
       [
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "backgroundColor": "#1B1410",
-          "imageWidth": 160
+          "backgroundColor": "#F5267F",
+          "imageWidth": 170
         }
       ],
       [
         "@stripe/stripe-react-native",
         {
-          "merchantIdentifier": "merchant.com.cookoutfamily.app",
+          "merchantIdentifier": "merchant.com.thecookout.app",
           "enableGooglePay": true
         }
       ],

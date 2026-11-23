@@ -27,16 +27,16 @@ export function MapBlock({ center, markers = [], height = 220, radius = 20, inte
         {markers.map((m) => (
           <Marker key={m.id} coordinate={{ latitude: m.lat, longitude: m.lng }} onPress={() => onMarkerPress?.(m.id)} tracksViewChanges={false}>
             <View style={{ alignItems: 'center' }}>
-              <View style={{ backgroundColor: m.color ?? '#E04E2B', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 2, borderColor: '#FFF9F0' }}>
+              <View style={{ backgroundColor: m.color ?? '#F5267F', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 2, borderColor: '#FFF9F0' }}>
                 <Ionicons name={m.icon ?? 'flame'} size={13} color="#FFF9F0" />
                 {!!m.title && <Text style={{ color: '#FFF9F0', fontFamily: fonts.bodySemi, fontSize: 12 }} numberOfLines={1}>{m.title}</Text>}
               </View>
-              <View style={{ width: 0, height: 0, borderLeftWidth: 6, borderRightWidth: 6, borderTopWidth: 8, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: m.color ?? '#E04E2B' }} />
+              <View style={{ width: 0, height: 0, borderLeftWidth: 6, borderRightWidth: 6, borderTopWidth: 8, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: m.color ?? '#F5267F' }} />
             </View>
           </Marker>
         ))}
         {pin && (
-          <Marker draggable coordinate={{ latitude: pin.lat, longitude: pin.lng }} onDragEnd={(e) => onPinChange?.({ lat: e.nativeEvent.coordinate.latitude, lng: e.nativeEvent.coordinate.longitude })} pinColor="#E04E2B" />
+          <Marker draggable coordinate={{ latitude: pin.lat, longitude: pin.lng }} onDragEnd={(e) => onPinChange?.({ lat: e.nativeEvent.coordinate.latitude, lng: e.nativeEvent.coordinate.longitude })} pinColor="#F5267F" />
         )}
       </MapView>
     </View>

@@ -9,6 +9,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '@/theme/ThemeProvider';
 import { fonts, palette, radius, space } from '@/theme/tokens';
 
@@ -23,13 +24,29 @@ export const tap = (style: 'light' | 'medium' | 'success' | 'warning' = 'light')
   } catch {}
 };
 
+/** The brand gradient (pink → coral) from the original Cookout logo. */
+export function BrandGradient({ style, radius: r = 0 }: { style?: StyleProp<ViewStyle>; radius?: number }) {
+  const { c } = useTheme();
+  return <LinearGradient pointerEvents="none" colors={[c.accent, c.accentEnd]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: r }, style]} />;
+}
+
+/** The Cookout logo mark (grill in a map pin) with the wordmark. */
+export function BrandMark({ color = '#FFF9F0', size = 26, label = 'The Cookout' }: { color?: string; size?: number; label?: string | null }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }} accessibilityRole="header" accessibilityLabel="The Cookout">
+      <Image source={require('../../assets/brand/logo-mark-white.png')} style={{ width: size, height: size, tintColor: color }} contentFit="contain" />
+      {label ? <Text style={{ fontFamily: fonts.display, fontSize: size * 0.9, color, letterSpacing: 0.6, textTransform: 'uppercase' }}>{label}</Text> : null}
+    </View>
+  );
+}
+
 // ---------- Typography ----------
 type Variant = 'hero' | 'display' | 'h1' | 'h2' | 'h3' | 'body' | 'bodyStrong' | 'small' | 'label' | 'mono';
 const variants: Record<Variant, object> = {
-  hero: { fontFamily: fonts.display, fontSize: 52, lineHeight: 50, letterSpacing: -1.5 },
-  display: { fontFamily: fonts.display, fontSize: 36, lineHeight: 38, letterSpacing: -1 },
-  h1: { fontFamily: fonts.display, fontSize: 28, lineHeight: 31, letterSpacing: -0.6 },
-  h2: { fontFamily: fonts.displayBold, fontSize: 21, lineHeight: 25, letterSpacing: -0.3 },
+  hero: { fontFamily: fonts.display, fontSize: 62, lineHeight: 58, letterSpacing: 0.2, textTransform: 'uppercase' },
+  display: { fontFamily: fonts.display, fontSize: 42, lineHeight: 42, letterSpacing: 0.2 },
+  h1: { fontFamily: fonts.displayBold, fontSize: 25, lineHeight: 30, letterSpacing: -0.4 },
+  h2: { fontFamily: fonts.displayBold, fontSize: 19, lineHeight: 24, letterSpacing: -0.2 },
   h3: { fontFamily: fonts.bodySemi, fontSize: 16, lineHeight: 22 },
   body: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
   bodyStrong: { fontFamily: fonts.bodyMedium, fontSize: 15, lineHeight: 22 },
@@ -100,11 +117,12 @@ export function Button({ title, onPress, kind = 'primary', icon, loading, disabl
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
       style={[{
-        backgroundColor: bg, height: small ? 40 : 54, borderRadius: radius.pill, paddingHorizontal: small ? 16 : 24,
+        backgroundColor: kind === 'primary' ? undefined : bg, height: small ? 40 : 54, borderRadius: radius.pill, paddingHorizontal: small ? 16 : 24,
         alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, opacity: disabled ? 0.45 : 1,
-        borderWidth: kind === 'ghost' ? 1.5 : 0, borderColor: c.line,
-      }, style]}
+        borderWidth: kind === 'ghost' ? 1.5 : 0, borderColor: c.line, overflow: 'hidden',
+      }, kind === 'primary' && { shadowColor: c.accent, shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 4 }, style]}
     >
+      {kind === 'primary' && <BrandGradient />}
       {loading ? <ActivityIndicator color={fg} /> : (
         <>
           {icon && <Ionicons name={icon} size={small ? 16 : 19} color={fg} />}

@@ -87,7 +87,7 @@ export function Flyer({ event, width, height, hostName, compact, insetTop = 0 }:
   const p = flyerPalettes[event.flyer.palette % flyerPalettes.length];
   const d = new Date(event.start);
   const price = lowestPrice(event);
-  const titleSize = fitTitle(event.title, width - (compact ? 28 : 44), height - (compact ? 110 : 150) - insetTop - (compact ? 56 : event.tagline ? 120 : 92), compact ? Math.min(30, width / 7.2) : Math.min(54, width / 5.4));
+  const titleSize = fitTitle(event.title, width - (compact ? 28 : 44), height - (compact ? 110 : 150) - insetTop - (compact ? 56 : event.tagline ? 120 : 92), compact ? Math.min(36, width / 6) : Math.min(68, width / 4.4));
   return (
     <View style={{ width, height, borderRadius: compact ? 18 : 26, overflow: 'hidden', backgroundColor: p.bg }}>
       <FlyerArt motif={event.flyer.motif} bg={p.bg} ink={p.ink} accent={p.accent} w={width} h={height} />
@@ -107,7 +107,7 @@ export function Flyer({ event, width, height, hostName, compact, insetTop = 0 }:
         <Text style={{ fontFamily: fonts.bodySemi, fontSize: compact ? 10 : 12, letterSpacing: 2, color: p.ink, opacity: 0.85, textTransform: 'uppercase' }}>
           {event.category}{event.isPrivate ? ' · Private' : ''}
         </Text>
-        <Text numberOfLines={3} adjustsFontSizeToFit style={{ fontFamily: fonts.display, fontSize: titleSize, lineHeight: titleSize * 0.95, color: p.ink, letterSpacing: -1.2, textTransform: 'uppercase' }}>
+        <Text numberOfLines={3} adjustsFontSizeToFit style={{ fontFamily: fonts.display, fontSize: titleSize, lineHeight: titleSize * 0.92, color: p.ink, letterSpacing: 0.3, textTransform: 'uppercase' }}>
           {event.title}
         </Text>
         {!compact && !!event.tagline && <Text style={{ fontFamily: fonts.bodyMedium, fontSize: 15, color: p.ink, opacity: 0.9 }}>{event.tagline}</Text>}
@@ -124,15 +124,15 @@ export function Flyer({ event, width, height, hostName, compact, insetTop = 0 }:
   );
 }
 
-/** Largest size where the title fits the box: longest word on one line, wrapped lines within the height (≈0.64em per uppercase glyph). */
+/** Largest size where the title fits the box: longest word on one line, wrapped lines within the height (≈0.5em per uppercase glyph in Big Shoulders). */
 function fitTitle(title: string, w: number, h: number, base: number) {
   const words = title.toUpperCase().split(/\s+/);
   for (let size = base; size > 12; size -= 1) {
-    const cpl = Math.floor(w / (0.64 * size));
+    const cpl = Math.floor(w / (0.5 * size));
     if (words.some((x) => x.length > cpl)) continue;
     let lines = 1; let cur = 0;
     for (const x of words) { if (cur && cur + 1 + x.length > cpl) { lines++; cur = x.length; } else cur += (cur ? 1 : 0) + x.length; }
-    if (lines <= 3 && lines * size * 0.95 <= h) return size;
+    if (lines <= 3 && lines * size * 0.92 <= h) return size;
   }
   return 12;
 }
@@ -156,6 +156,6 @@ function MiniFlyer({ event, width, height }: { event: CookoutEvent; width: numbe
 const s = StyleSheet.create({
   stamp: { position: 'absolute', top: 18, left: 18, borderWidth: 2, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, alignItems: 'center' },
   stampTop: { fontFamily: 'Poppins_600SemiBold', fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase' },
-  stampDay: { fontFamily: 'BricolageGrotesque_800ExtraBold', fontSize: 34, lineHeight: 36 },
+  stampDay: { fontFamily: 'BigShoulders_900Black', fontSize: 40, lineHeight: 40 },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 22, gap: 6 },
 });

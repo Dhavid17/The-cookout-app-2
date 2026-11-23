@@ -32,7 +32,7 @@ let currentToken: string | null = null;
 export async function enablePush(): Promise<boolean> {
   if (WEB) return false;
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', { name: 'Cookout updates', importance: Notifications.AndroidImportance.HIGH, lightColor: '#E04E2B', vibrationPattern: [0, 200, 120, 200] });
+    await Notifications.setNotificationChannelAsync('default', { name: 'Cookout updates', importance: Notifications.AndroidImportance.HIGH, lightColor: '#F5267F', vibrationPattern: [0, 200, 120, 200] });
     await Notifications.setNotificationChannelAsync('reminders', { name: 'Event reminders', importance: Notifications.AndroidImportance.HIGH });
   }
   const existing = await Notifications.getPermissionsAsync();

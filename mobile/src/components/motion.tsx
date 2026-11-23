@@ -90,7 +90,7 @@ export function Float({ children, amp = 8, dur = 2800, delay = 0, rotate = 0 }: 
 }
 
 /** Pulsing dot used for "live" indicators (food trucks, live RSVPs). */
-export function LiveDot({ color = '#E04E2B', size = 10 }: { color?: string; size?: number }) {
+export function LiveDot({ color = '#F5267F', size = 10 }: { color?: string; size?: number }) {
   const t = useSharedValue(0);
   useEffect(() => { t.value = withRepeat(withTiming(1, { duration: 1400, easing: Easing.out(Easing.quad) }), -1, false); }, [t]);
   const ring = useAnimatedStyle(() => ({ transform: [{ scale: 1 + t.value * 1.8 }], opacity: 1 - t.value }));

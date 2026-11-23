@@ -46,9 +46,8 @@ export default function RootLayout() {
     Poppins_400Regular: require('../../assets/fonts/Poppins_400Regular.ttf'),
     Poppins_500Medium: require('../../assets/fonts/Poppins_500Medium.ttf'),
     Poppins_600SemiBold: require('../../assets/fonts/Poppins_600SemiBold.ttf'),
-    BricolageGrotesque_500Medium: require('../../assets/fonts/BricolageGrotesque_500Medium.ttf'),
-    BricolageGrotesque_700Bold: require('../../assets/fonts/BricolageGrotesque_700Bold.ttf'),
-    BricolageGrotesque_800ExtraBold: require('../../assets/fonts/BricolageGrotesque_800ExtraBold.ttf'),
+    BigShoulders_900Black: require('../../assets/fonts/BigShoulders_900Black.ttf'),
+    Archivo_800ExtraBold: require('../../assets/fonts/Archivo_800ExtraBold.ttf'),
   });
   useEffect(() => { if (loaded || error) SplashScreen.hideAsync().catch(() => {}); }, [loaded, error]);
   if (!loaded && !error) return null;

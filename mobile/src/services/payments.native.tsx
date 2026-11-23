@@ -12,7 +12,7 @@ const KEY = process.env.EXPO_PUBLIC_STRIPE_KEY;
 
 export function PaymentsProvider({ children }: { children: React.ReactElement | React.ReactElement[] }) {
   if (!KEY) return <>{children}</>;
-  return <StripeProvider publishableKey={KEY} merchantIdentifier="merchant.com.cookoutfamily.app" urlScheme="cookout">{children}</StripeProvider>;
+  return <StripeProvider publishableKey={KEY} merchantIdentifier="merchant.com.thecookout.app" urlScheme="thecookout">{children}</StripeProvider>;
 }
 
 export function usePay() {
@@ -27,7 +27,7 @@ export function usePay() {
       const { paymentIntent, ephemeralKey, customer } = await res.json();
       const init = await stripe.initPaymentSheet({
         merchantDisplayName: 'The Cookout App', paymentIntentClientSecret: paymentIntent, customerEphemeralKeySecret: ephemeralKey, customerId: customer,
-        applePay: { merchantCountryCode: 'US' }, googlePay: { merchantCountryCode: 'US', testEnv: __DEV__ }, returnURL: 'cookout://stripe-redirect',
+        applePay: { merchantCountryCode: 'US' }, googlePay: { merchantCountryCode: 'US', testEnv: __DEV__ }, returnURL: 'thecookout://stripe-redirect',
       });
       if (init.error) return { ok: false, error: init.error.message };
       const pay = await stripe.presentPaymentSheet();

@@ -33,11 +33,11 @@ export function MapBlock({ center, markers = [], height = 220, radius = 20, pin,
         const p = project(m.lat, m.lng);
         return (
           <Pressable key={m.id} onPress={() => onMarkerPress?.(m.id)} style={{ position: 'absolute', left: p.x - 50, top: p.y - 34, width: 100, alignItems: 'center' }}>
-            <View style={{ backgroundColor: m.color ?? '#E04E2B', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 13, flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 2, borderColor: '#FFF9F0' }}>
+            <View style={{ backgroundColor: m.color ?? '#F5267F', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 13, flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 2, borderColor: '#FFF9F0' }}>
               <Ionicons name={('icon' in m && m.icon) || 'flame'} size={12} color="#FFF9F0" />
               {!!m.title && <Text style={{ color: '#FFF9F0', fontFamily: fonts.bodySemi, fontSize: 11 }} numberOfLines={1}>{m.title}</Text>}
             </View>
-            <View style={{ width: 0, height: 0, borderLeftWidth: 6, borderRightWidth: 6, borderTopWidth: 8, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: m.color ?? '#E04E2B' }} />
+            <View style={{ width: 0, height: 0, borderLeftWidth: 6, borderRightWidth: 6, borderTopWidth: 8, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: m.color ?? '#F5267F' }} />
           </Pressable>
         );
       })}

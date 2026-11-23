@@ -9,7 +9,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useApp, useMe } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
 import { fonts, palette } from '@/theme/tokens';
-import { tap } from '@/components/ui';
+import { BrandGradient, tap } from '@/components/ui';
 import { useTourTarget } from '@/components/Tour';
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -47,7 +47,8 @@ function TabBar({ state, emitter, navigateToTab, center }: BottomTabBarProps & {
           if (center) {
             return (
               <Pressable key={r.key} onPress={onPress} style={{ flex: 1, alignItems: 'center' }} accessibilityRole="tab" accessibilityLabel={m.label} accessibilityState={{ selected: focused }}>
-                <View ref={centerRef} collapsable={false} style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', marginTop: -26, borderWidth: 4, borderColor: c.bg, transform: [{ rotate: focused ? '0deg' : '-8deg' }] }}>
+                <View ref={centerRef} collapsable={false} style={{ width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', marginTop: -26, borderWidth: 4, borderColor: c.bg, overflow: 'hidden', transform: [{ rotate: focused ? '0deg' : '-8deg' }] }}>
+                  <BrandGradient />
                   <Ionicons name={focused ? m.active : m.icon} size={26} color={palette.cream} />
                 </View>
                 <Text style={{ color: focused ? palette.cream : 'rgba(244,236,223,0.55)', fontFamily: fonts.bodyMedium, fontSize: 10.5, marginTop: 2 }}>{m.label}</Text>

@@ -4,7 +4,7 @@ import Animated, { Extrapolation, interpolate, useAnimatedScrollHandler, useAnim
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Button, Row, Txt } from '@/components/ui';
+import { BrandMark, Button, Row, Txt } from '@/components/ui';
 import { EmberField, Float } from '@/components/motion';
 import { Flyer } from '@/components/Flyer';
 import { seedEvents } from '@/data/seed';
@@ -56,10 +56,7 @@ export default function Intro() {
         </Row>
       </View>
       <View style={{ position: 'absolute', top: insets.top + 14, left: 24 }}>
-        <Row gap={8}>
-          <Ionicons name="flame" size={22} color={palette.ember} />
-          <Txt v="h3" color={palette.paper}>The Cookout</Txt>
-        </Row>
+        <BrandMark />
       </View>
     </View>
   );

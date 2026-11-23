@@ -1,6 +1,7 @@
 /**
  * The Cookout App — design tokens.
- * Palette is drawn from the backyard: butcher paper, charcoal, ember, mustard, collard green.
+ * Brand: the original Cookout logo's pink→coral gradient (grill in a map pin), Big Shoulders Black + Archivo
+ * ExtraBold display type. Supporting colours from the backyard: butcher paper, charcoal, mustard, collard green.
  */
 export const palette = {
   paper: '#F4ECDF',
@@ -9,8 +10,10 @@ export const palette = {
   charcoal: '#1B1410',
   smoke: '#2A211B',
   ash: '#6E6157',
-  ember: '#E04E2B',
-  emberDeep: '#B83A1C',
+  ember: '#F5267F', // brand pink
+  emberDeep: '#C9105F',
+  coral: '#FF5C46', // brand orange
+
   mustard: '#F0A928',
   collard: '#3F5E3F',
   sky: '#2F5D7C',
@@ -28,6 +31,8 @@ export type ThemeColors = {
   line: string;
   accent: string;
   accentInk: string;
+  /** Second stop of the brand gradient (pink → coral). */
+  accentEnd: string;
   accent2: string;
   success: string;
   danger: string;
@@ -44,6 +49,7 @@ export const light: ThemeColors = {
   line: '#E0D3BF',
   accent: palette.ember,
   accentInk: palette.cream,
+  accentEnd: palette.coral,
   accent2: palette.mustard,
   success: palette.collard,
   danger: '#C2321B',
@@ -58,8 +64,9 @@ export const dark: ThemeColors = {
   ink: '#F6EEE2',
   muted: '#A6978A',
   line: '#30261F',
-  accent: '#F0603B',
+  accent: '#FF3D8F',
   accentInk: '#1B1410',
+  accentEnd: '#FF6B55',
   accent2: palette.mustard,
   success: '#7FA36F',
   danger: '#F06A50',
@@ -68,9 +75,9 @@ export const dark: ThemeColors = {
 };
 
 export const fonts = {
-  display: 'BricolageGrotesque_800ExtraBold',
-  displayBold: 'BricolageGrotesque_700Bold',
-  displayMedium: 'BricolageGrotesque_500Medium',
+  display: 'BigShoulders_900Black', // condensed poster type, from the original app
+  displayBold: 'Archivo_800ExtraBold', // headings, from the original app
+  displayMedium: 'Archivo_800ExtraBold',
   body: 'Poppins_400Regular',
   bodyMedium: 'Poppins_500Medium',
   bodySemi: 'Poppins_600SemiBold',
@@ -81,13 +88,14 @@ export const radius = { sm: 8, md: 14, lg: 20, xl: 28, pill: 999 };
 
 /** Flyer palettes: each event gets one so Discover reads like a telephone pole of gig posters. */
 export const flyerPalettes = [
-  { bg: '#E04E2B', ink: '#FFF4E2', accent: '#1B1410' },
+  { bg: '#F5267F', ink: '#FFF4F8', accent: '#FF5C46' },
   { bg: '#F0A928', ink: '#1B1410', accent: '#B83A1C' },
   { bg: '#3F5E3F', ink: '#F4ECDF', accent: '#F0A928' },
-  { bg: '#1B1410', ink: '#F4ECDF', accent: '#E04E2B' },
+  { bg: '#1B1410', ink: '#F4ECDF', accent: '#F5267F' },
   { bg: '#2F5D7C', ink: '#FFF4E2', accent: '#F0A928' },
   { bg: '#6B2E4A', ink: '#FCE7D6', accent: '#F0A928' },
-  { bg: '#F4ECDF', ink: '#1B1410', accent: '#E04E2B' },
+  { bg: '#F4ECDF', ink: '#1B1410', accent: '#F5267F' },
+  { bg: '#FF5C46', ink: '#FFF6EE', accent: '#1B1410' },
 ] as const;
 
 export type FlyerMotif = 'sun' | 'flame' | 'stripes' | 'dots' | 'wave' | 'checker';
