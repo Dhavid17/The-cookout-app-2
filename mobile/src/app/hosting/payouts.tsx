@@ -3,6 +3,7 @@ import { ScrollView, View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Button, Card, Divider, Header, Pill, Row, Screen, Stat, Txt, tap } from '@/components/ui';
+import { LIVE } from '@/services/config';
 import { useApp, useMe } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
 import { money2, revenue, shortDate } from '@/lib/format';
@@ -19,7 +20,7 @@ export default function Payouts() {
 
   const connect = async () => {
     // Production: call Cloud Function `stripe/connect-link` → open the Stripe Connect onboarding URL with WebBrowser.openAuthSessionAsync.
-    setBusy(true); await new Promise((r) => setTimeout(r, 1200)); useApp.getState().connectStripe(); setBusy(false); tap('success');
+    setBusy(true); if (!LIVE) await new Promise((r) => setTimeout(r, 1200)); useApp.getState().connectStripe(); setBusy(false); tap('success');
   };
 
   return (

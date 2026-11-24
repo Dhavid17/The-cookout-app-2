@@ -11,6 +11,8 @@ import { TourProvider } from '@/components/Tour';
 import { PaymentsProvider } from '@/services/payments';
 import { enablePush, listenForTaps, setBadge } from '@/services/notifications';
 import { useApp } from '@/store/app';
+import { Toast } from '@/components/Toast';
+import { LIVE } from '@/services/config';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -21,6 +23,12 @@ function Shell() {
   const meId = useApp((s) => s.meId);
   const unread = useApp((s) => s.notifications.filter((n) => n.userId === s.meId && !n.read).length);
   useEffect(() => listenForTaps(), []);
+  useEffect(() => {
+    if (!LIVE) return;
+    let stop: (() => void) | undefined;
+    import('@/services/liveSession').then((m) => { stop = m.watchLiveSession(); });
+    return () => stop?.();
+  }, []);
   useEffect(() => { if (meId) enablePush(); }, [meId]);
   useEffect(() => { setBadge(unread); }, [unread]);
   return (
@@ -36,6 +44,7 @@ function Shell() {
         <Stack.Screen name="review/[eventId]" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="hosting/scan/[id]" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
       </Stack>
+      <Toast />
     </>
   );
 }

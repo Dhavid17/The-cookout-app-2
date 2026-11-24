@@ -10,6 +10,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { palette } from '@/theme/tokens';
 import { dayLabel } from '@/lib/format';
 import type { Plan, User } from '@/data/types';
+import { LIVE } from '@/services/config';
 
 const ORDER: Plan[] = ['free', 'silver', 'gold', 'platinum'];
 const TONES: Record<Plan, string> = { free: '#E0D3BF', silver: '#BFC4C9', gold: palette.mustard, platinum: palette.charcoal };
@@ -23,7 +24,11 @@ export default function Plans() {
   const isIOS = Platform.OS === 'ios';
 
   const buy = async (p: Plan) => {
-    // Android: Google Play Billing via react-native-iap (SKUs: cookout_<type>_<plan>_monthly). Demo mode here.
+    if (LIVE) {
+      // Paid plans need Google Play Billing products (cookout_<type>_<plan>_monthly) set up in the Play Console first.
+      useApp.getState().showToast('Paid plans open soon. Start your free Platinum month to use every feature now.', 'error');
+      return;
+    }
     setBusy(true);
     await new Promise((r) => setTimeout(r, 900));
     useApp.getState().updateMe({ hostType: type });

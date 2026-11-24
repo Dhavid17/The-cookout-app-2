@@ -210,7 +210,7 @@ export const toggleWaitlist = onCall(opts, async (req) => {
     if (e.hostId === c.uid) throw new HttpsError('failed-precondition', 'You’re the host.');
     if (ws.exists) { tx.delete(wRef); tx.update(ref, { waitlistCount: FieldValue.increment(-1) }); return false; }
     if ((e.waitlistCount ?? 0) >= 5000) throw new HttpsError('resource-exhausted', 'The waitlist is full.');
-    tx.create(wRef, { at: nowIso() });
+    tx.create(wRef, { uid: c.uid, eventId, at: nowIso() });
     tx.update(ref, { waitlistCount: FieldValue.increment(1) });
     return true;
   });

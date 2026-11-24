@@ -36,6 +36,7 @@ export default function ManageEvent() {
   if (!e) return null;
 
   const pendingReq = requests.filter((r) => r.status === 'pending');
+  const waiting = e.waitlistCount ?? e.waitlist?.length ?? 0;
   const checkedIn = tickets.filter((t) => t.checkedInAt).length;
   const ended = new Date(e.end).getTime() < Date.now();
   const canGuestList = planAllows(me.plan, 'guestList');
@@ -97,10 +98,10 @@ export default function ManageEvent() {
                 <Stat tone="accent" label={e.items.length ? 'Sales' : 'RSVPs'} value={e.items.length ? `$${revenue(e).toFixed(0)}` : String(e.rsvps.length)} sub={e.items.length ? `${sold(e)} sold` : `of ${e.capacity}`} />
                 <Stat label="Checked in" value={`${checkedIn}`} sub={`of ${tickets.length} tickets`} />
               </Row>
-              {!!e.waitlist?.length && !ended && (
+              {waiting > 0 && !ended && (
                 <Card tone="alt" style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
                   <Ionicons name="notifications" size={20} color={c.accent} />
-                  <Txt style={{ flex: 1 }}><Txt v="bodyStrong">{e.waitlist.length} {e.waitlist.length === 1 ? 'person is' : 'people are'} waiting.</Txt> Add more and they’re notified right away.</Txt>
+                  <Txt style={{ flex: 1 }}><Txt v="bodyStrong">{waiting} {waiting === 1 ? 'person is' : 'people are'} waiting.</Txt> Add more and they’re notified right away.</Txt>
                 </Card>
               )}
               {e.items.map((it) => (
@@ -210,7 +211,7 @@ export default function ManageEvent() {
                         <Txt v="small" muted>{t.kind === 'rsvp' ? 'RSVP' : t.lines.map((l) => `${l.qty}× ${l.name}`).join(', ')}</Txt>
                       </View>
                       {t.checkedInAt ? <Pill tone="green" icon="checkmark" label={clock(t.checkedInAt)} /> : (
-                        <Button small kind="secondary" title="Check in" onPress={() => { useApp.getState().checkIn(e.id, t.code); tap('success'); }} />
+                        <Button small kind="secondary" title="Check in" onPress={async () => { const r = await useApp.getState().checkIn(e.id, t.code); tap(r.status === 'ok' ? 'success' : 'warning'); }} />
                       )}
                     </Row>
                   </Animated.View>
@@ -273,7 +274,7 @@ export default function ManageEvent() {
         <Button title="Post role" disabled={!roleTitle.trim() || !roleShift.trim() || !Number(roleSlots)} onPress={() => { useApp.getState().addVolunteerRole(e.id, { title: roleTitle.trim(), shift: roleShift.trim(), slots: Number(roleSlots) }); setRoleOpen(false); setRoleTitle(''); setRoleShift(''); tap('success'); }} />
       </Sheet>
       <Sheet visible={!!restockId} onClose={() => setRestockId(null)} title="Add more">
-        <Txt muted>{e.items.find((i) => i.id === restockId)?.name}{e.waitlist?.length ? ` — ${e.waitlist.length} waiting will be notified.` : ''}</Txt>
+        <Txt muted>{e.items.find((i) => i.id === restockId)?.name}{waiting ? ` — ${waiting} waiting will be notified.` : ''}</Txt>
         <Row gap={8}>{['10', '20', '50'].map((n) => <Chip key={n} label={`+${n}`} active={restockQty === n} onPress={() => setRestockQty(n)} />)}</Row>
         <Field label="How many more" value={restockQty} onChangeText={(t) => setRestockQty(t.replace(/\D/g, '').slice(0, 4))} keyboardType="number-pad" />
         <Button title="Add to menu" icon="add" disabled={!Number(restockQty)} onPress={() => { if (restockId) useApp.getState().restock(e.id, restockId, Number(restockQty)); setRestockId(null); tap('success'); }} />

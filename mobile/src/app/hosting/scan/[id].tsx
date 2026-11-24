@@ -10,7 +10,7 @@ import { useApp, useEvent } from '@/store/app';
 import { palette } from '@/theme/tokens';
 import type { Ticket } from '@/data/types';
 
-type Result = { status: 'ok' | 'already' | 'wrong-event' | 'not-found'; ticket?: Ticket };
+type Result = { status: 'ok' | 'already' | 'wrong-event' | 'not-found' | 'refunded' | 'error'; ticket?: Ticket; name?: string };
 
 export default function Scan() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -28,10 +28,10 @@ export default function Scan() {
   useEffect(() => { line.value = withRepeat(withTiming(1, { duration: 1800, easing: Easing.inOut(Easing.quad) }), -1, true); }, [line]);
   const lineStyle = useAnimatedStyle(() => ({ transform: [{ translateY: line.value * 236 }] }));
 
-  const handle = (raw: string) => {
+  const handle = async (raw: string) => {
     if (lock.current) return;
     lock.current = true;
-    const r = useApp.getState().checkIn(id, raw);
+    const r = await useApp.getState().checkIn(id, raw);
     tap(r.status === 'ok' ? 'success' : 'warning');
     setResult(r);
     setTimeout(() => { setResult(null); lock.current = false; }, 2200);
@@ -42,6 +42,8 @@ export default function Scan() {
     already: { color: palette.mustard, icon: 'alert-circle', title: 'Already checked in' },
     'wrong-event': { color: palette.ember, icon: 'swap-horizontal', title: 'Ticket for another event' },
     'not-found': { color: palette.ember, icon: 'close-circle', title: 'Ticket not found' },
+    refunded: { color: palette.ember, icon: 'return-down-back', title: 'Ticket was refunded' },
+    error: { color: palette.charcoal, icon: 'cloud-offline-outline', title: 'Couldn’t check — try again' },
   };
 
   return (
@@ -97,7 +99,7 @@ export default function Scan() {
         <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut} style={[StyleSheet.absoluteFill, { backgroundColor: meta[result.status].color, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12 }]}>
           <Animated.View entering={ZoomIn.springify().damping(10)}><Ionicons name={meta[result.status].icon} size={120} color={palette.cream} /></Animated.View>
           <Txt v="display" color={palette.cream} center>{meta[result.status].title}</Txt>
-          {result.ticket && <Txt v="h2" color={palette.cream} center>{users.find((u) => u.id === result.ticket!.userId)?.name}</Txt>}
+          {(result.name || result.ticket) && <Txt v="h2" color={palette.cream} center>{result.name ?? users.find((u) => u.id === result.ticket!.userId)?.name}</Txt>}
           {result.ticket && result.status === 'ok' && <Txt color={palette.cream} center>{result.ticket.kind === 'rsvp' ? 'RSVP' : result.ticket.lines.map((l) => `${l.qty}× ${l.name}`).join(' · ')}</Txt>}
         </Animated.View>
       )}

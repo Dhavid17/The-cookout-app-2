@@ -56,10 +56,15 @@ export default function HostOnboarding() {
   const QUESTIONS = ['Who’s hosting?', 'What are you throwing?', 'How do folks pay?', 'When is it?'];
   const canNext = [who && (who !== 'group' || groupName.trim()), what, pay, when][step];
 
-  const next = () => {
+  const [busy, setBusy] = useState(false);
+  const next = async () => {
     tap();
     if (step < 3) { setStep(step + 1); return; }
-    const id = useApp.getState().becomeHost({ who: who!, groupName: groupName.trim() || undefined, what: what!, pay: pay!, when: when! });
+    if (busy) return;
+    setBusy(true);
+    const id = await useApp.getState().becomeHost({ who: who!, groupName: groupName.trim() || undefined, what: what!, pay: pay!, when: when! });
+    setBusy(false);
+    if (!id) return; // the toast says what went wrong
     setDraftId(id); setStep(4); tap('success');
   };
 
@@ -131,7 +136,7 @@ export default function HostOnboarding() {
         </Animated.View>
       </ScrollView>
       <View style={{ padding: 20 }}>
-        <Button title={step < 3 ? 'Next' : 'Make my flyer'} icon={step < 3 ? 'arrow-forward' : 'sparkles'} disabled={!canNext} onPress={next} />
+        <Button title={step < 3 ? 'Next' : 'Make my flyer'} icon={step < 3 ? 'arrow-forward' : 'sparkles'} disabled={!canNext} loading={busy} onPress={next} />
       </View>
     </Screen>
   );

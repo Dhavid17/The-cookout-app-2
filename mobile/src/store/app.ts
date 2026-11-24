@@ -11,6 +11,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { SERVICE_FEE, ticketCode, uid } from '@/lib/format';
 import * as seed from '@/data/seed';
 import { LIVE } from '@/services/config';
+import { remote, run } from '@/services/remote';
 import { cancelAllReminders, cancelEventReminders, disablePushForAccount, localAlert, scheduleEventReminders } from '@/services/notifications';
 import type {
   AppNotification, CookoutEvent, JoinRequest, NotifType, Plan, Report, Review, SupportTicket, Thread, Ticket, TruckLocation, User, VolunteerRole,
@@ -41,10 +42,12 @@ type State = {
   notifications: AppNotification[];
   reports: Report[];
   support: SupportTicket[];
+  toast: { text: string; kind: 'ok' | 'error'; at: number } | null;
 };
 
 type Actions = {
   completeIntro: () => void;
+  showToast: (text: string, kind?: 'ok' | 'error') => void;
   signIn: (email: string, password: string) => Result;
   signUp: (name: string, email: string, password: string) => Result;
   signInWithProvider: (provider: 'google' | 'apple') => Result;
@@ -64,7 +67,7 @@ type Actions = {
   toggleRsvp: (eventId: string) => void;
   requestJoin: (eventId: string, note: string) => void;
   respondRequest: (id: string, accept: boolean) => void;
-  checkIn: (eventId: string, code: string) => { status: 'ok' | 'already' | 'wrong-event' | 'not-found'; ticket?: Ticket };
+  checkIn: (eventId: string, code: string) => Promise<{ status: 'ok' | 'already' | 'wrong-event' | 'not-found' | 'refunded' | 'error'; ticket?: Ticket; name?: string }>;
 
   addReview: (eventId: string, rating: number, text: string) => void;
   moderateReview: (id: string, approve: boolean) => void;
@@ -79,12 +82,12 @@ type Actions = {
   resolveReport: (id: string, status: Report['status']) => void;
   submitSupport: (subject: string, body: string) => void;
 
-  becomeHost: (a: HostAnswers) => string;
+  becomeHost: (a: HostAnswers) => Promise<string | null>;
   startTrial: () => void;
   setPlan: (plan: Plan) => void;
   checkTrial: () => void;
   connectStripe: () => void;
-  saveEvent: (e: Partial<CookoutEvent> & { id?: string }, submit: boolean) => string;
+  saveEvent: (e: Partial<CookoutEvent> & { id?: string }, submit: boolean, onProgress?: (label: string, pct: number) => void) => Promise<string | null>;
   cancelEvent: (id: string) => void;
   promote: (eventId: string, days: number) => void;
   setTruck: (eventId: string, loc: TruckLocation | null) => void;
@@ -98,7 +101,13 @@ type Actions = {
   adoptLiveUser: (u: User) => void;
 };
 
-const initialData = () => ({
+const emptyData = () => ({
+  users: [] as User[], events: [] as CookoutEvent[], tickets: [] as Ticket[], requests: [] as JoinRequest[], reviews: [] as Review[],
+  threads: [] as Thread[], notifications: [] as AppNotification[], reports: [] as Report[], support: [] as SupportTicket[],
+});
+
+/** Live builds start empty and fill from Firestore; demo builds start with the sample neighborhood. */
+const initialData = () => (LIVE ? emptyData() : {
   users: seed.seedUsers,
   events: seed.seedEvents,
   tickets: seed.seedTickets,
@@ -125,6 +134,7 @@ export const useApp = createWithEqualityFn<State & Actions>()(
         const map: Partial<Record<NotifType, keyof User['notif']>> = { message: 'messages', eventChange: 'eventChanges', reminder: 'eventChanges', waitlist: 'eventChanges', nearby: 'nearby', follow: 'nearby', request: 'requests' };
         const key = map[type];
         if (key && !u.notif[key]) return;
+        if (LIVE) return; // the server creates notifications and pushes them
         const n: AppNotification = { id: uid('n_'), userId, type, title, body, at: nowIso(), read: false, href };
         set((s) => ({ notifications: [n, ...s.notifications] }));
         // Demo mode: alert this phone when the notification is for the person signed in on it.
@@ -140,6 +150,38 @@ export const useApp = createWithEqualityFn<State & Actions>()(
       const patchEvent = (id: string, fn: (e: CookoutEvent) => CookoutEvent) =>
         set((s) => ({ events: s.events.map((e) => (e.id === id ? fn(e) : e)) }));
 
+      /** Demo builds (and live first drafts): save the event on this device. */
+      const saveLocal = (draft: Partial<CookoutEvent> & { id?: string }, submit: boolean): string => {
+        const u = me()!;
+        const existing = draft.id ? get().events.find((e) => e.id === draft.id) : undefined;
+        const start = draft.start ?? existing?.start ?? addDays(new Date(), 7).toISOString();
+        const ev: CookoutEvent = {
+          id: existing?.id ?? uid('e_'),
+          hostId: existing?.hostId ?? u.id,
+          title: 'Untitled cookout', category: 'Food', description: '', capacity: 100, items: [], isFree: false, isPrivate: false, donations: false,
+          venue: { name: '', address: '', lat: seed.DEFAULT_CENTER.lat, lng: seed.DEFAULT_CENTER.lng },
+          flyer: { palette: Math.floor(Math.random() * 7), motif: 'sun' },
+          volunteerRoles: [], rsvps: [], createdAt: nowIso(),
+          ...existing,
+          ...draft,
+          start,
+          end: draft.end ?? existing?.end ?? new Date(new Date(start).getTime() + 4 * 3600000).toISOString(),
+          status: submit ? 'pending' : existing?.status === 'approved' ? 'approved' : existing?.status ?? 'draft',
+          adminNote: submit ? undefined : existing?.adminNote,
+          updatedAt: nowIso(),
+        } as CookoutEvent;
+        set((s) => ({ events: existing ? s.events.map((e) => (e.id === ev.id ? ev : e)) : [ev, ...s.events] }));
+        if (submit) {
+          admins().forEach((a) => notify(a.id, 'admin', existing ? 'Event changed — review needed' : 'New event to review', ev.title, `/admin/review/${ev.id}`));
+          if (existing?.status === 'approved') {
+            const holders = new Set(get().tickets.filter((t) => t.eventId === ev.id).map((t) => t.userId));
+            holders.forEach((h) => notify(h, 'eventChange', 'Event updated', `${ev.title} has new details. Check the time and place.`, `/event/${ev.id}`));
+            if (holders.has(get().meId ?? '')) remind(ev.id);
+          }
+        }
+        return ev.id;
+      };
+
       const admins = () => get().users.filter((u) => u.role === 'admin');
 
       return {
@@ -151,8 +193,10 @@ export const useApp = createWithEqualityFn<State & Actions>()(
         themePref: 'system',
         saved: { u_guest: ['e_jazz'] },
         ...initialData(),
+        toast: null,
 
         completeIntro: () => set({ seenIntro: true }),
+        showToast: (text, kind = 'ok') => set({ toast: { text, kind, at: Date.now() } }),
 
         signIn: (email, password) => {
           if (LIVE) return { ok: false, error: 'Use the live sign-in.' }; // local accounts exist only in demo builds
@@ -190,21 +234,30 @@ export const useApp = createWithEqualityFn<State & Actions>()(
           return { ok: true }; // Firebase: sendPasswordResetEmail(auth, email)
         },
 
-        signOut: () => { disablePushForAccount(); cancelAllReminders(); set({ meId: null }); },
+        signOut: () => { disablePushForAccount(); cancelAllReminders(); set({ meId: null, ...(LIVE ? emptyData() : {}) }); },
 
         completeProfile: (p) => {
           const id = get().meId; if (!id) return;
+          if (LIVE) {
+            set((s) => ({ profileDone: { ...s.profileDone, [id]: true } }));
+            void run(remote.updateMe(p));
+            return;
+          }
           set((s) => ({ users: s.users.map((u) => (u.id === id ? { ...u, ...p } : u)), profileDone: { ...s.profileDone, [id]: true } }));
           notify(id, 'system', 'Welcome to The Cookout', 'Your feed is tuned to what you like. Save events to find them later.');
         },
 
         setTourDone: (key, done) => set((s) => ({ tourDone: { ...s.tourDone, [`${s.meId}:${key}`]: done } })),
         setTheme: (themePref) => set({ themePref }),
-        updateMe: (patch) => set((s) => ({ users: s.users.map((u) => (u.id === s.meId ? { ...u, ...patch } : u)) })),
+        updateMe: (patch) => {
+          set((s) => ({ users: s.users.map((u) => (u.id === s.meId ? { ...u, ...patch } : u)) }));
+          if (LIVE) void run(remote.updateMe(patch));
+        },
 
         deleteAccount: () => {
           const id = get().meId; if (!id) return;
           cancelAllReminders();
+          if (LIVE) { set({ meId: null, ...emptyData() }); return; } // the deleteAccount function already removed the data
           set((s) => ({
             users: s.users.filter((u) => u.id !== id),
             tickets: s.tickets.filter((t) => t.userId !== id),
@@ -217,13 +270,16 @@ export const useApp = createWithEqualityFn<State & Actions>()(
 
         toggleSave: (eventId) => {
           const id = get().meId; if (!id) return;
+          const on = !(get().saved[id] ?? []).includes(eventId);
           set((s) => {
             const list = s.saved[id] ?? [];
-            return { saved: { ...s.saved, [id]: list.includes(eventId) ? list.filter((x) => x !== eventId) : [eventId, ...list] } };
+            return { saved: { ...s.saved, [id]: on ? [eventId, ...list] : list.filter((x) => x !== eventId) } };
           });
+          if (LIVE) void run(remote.toggleSave(eventId, on));
         },
 
         purchase: (eventId, lines, donation = 0, slotId) => {
+          if (LIVE) return null; // live orders are created by the Stripe webhook after payment (see checkout screen)
           const u = me(); const ev = get().events.find((e) => e.id === eventId);
           if (!u || !ev) return null;
           const slot = slotId ? ev.pickupSlots?.find((x) => x.id === slotId) : undefined;
@@ -253,12 +309,19 @@ export const useApp = createWithEqualityFn<State & Actions>()(
           const u = me(); if (!u || hostId === u.id) return;
           const list = u.following ?? [];
           const on = !list.includes(hostId);
-          get().updateMe({ following: on ? [...list, hostId] : list.filter((x) => x !== hostId) });
+          set((s) => ({ users: s.users.map((x) => (x.id === u.id ? { ...x, following: on ? [...list, hostId] : list.filter((y) => y !== hostId) } : x)) }));
+          if (LIVE) { void run(remote.toggleFollow(hostId)); return; }
           if (on) notify(hostId, 'follow', 'New follower', `${u.name} follows you now and will hear about your next cookout.`, `/hosts/${hostId}`);
         },
 
         toggleWaitlist: (eventId) => {
           const u = me(); if (!u) return;
+          if (LIVE) {
+            const on = !get().events.find((e) => e.id === eventId)?.waitlist?.includes(u.id);
+            patchEvent(eventId, (e) => ({ ...e, waitlist: on ? [u.id] : [] }));
+            void run(remote.toggleWaitlist(eventId), on ? 'You’re on the list — we’ll tell you if more drop.' : undefined);
+            return;
+          }
           patchEvent(eventId, (e) => {
             const list = e.waitlist ?? [];
             return { ...e, waitlist: list.includes(u.id) ? list.filter((x) => x !== u.id) : [...list, u.id] };
@@ -267,6 +330,7 @@ export const useApp = createWithEqualityFn<State & Actions>()(
 
         restock: (eventId, itemId, add) => {
           const ev = get().events.find((e) => e.id === eventId); if (!ev || add <= 0) return;
+          if (LIVE) { void run(remote.restock(eventId, itemId, add), 'Added — anyone waiting has been told.'); return; }
           const it = ev.items.find((i) => i.id === itemId); if (!it) return;
           patchEvent(eventId, (e) => ({ ...e, items: e.items.map((i) => (i.id === itemId ? { ...i, qty: i.qty + Math.floor(add) } : i)), waitlist: [] }));
           (ev.waitlist ?? []).forEach((w) => notify(w, 'waitlist', 'Back in stock', `${ev.title}: ${it.name} is available again. Grab yours before it goes.`, `/event/${ev.id}`));
@@ -275,6 +339,11 @@ export const useApp = createWithEqualityFn<State & Actions>()(
         toggleRsvp: (eventId) => {
           const u = me(); const ev = get().events.find((e) => e.id === eventId); if (!u || !ev) return;
           const going = ev.rsvps.includes(u.id);
+          if (LIVE) {
+            patchEvent(eventId, (e) => ({ ...e, rsvps: going ? e.rsvps.filter((x) => x !== u.id) : [...e.rsvps, u.id] }));
+            void run(remote.toggleRsvp(eventId));
+            return;
+          }
           patchEvent(eventId, (e) => ({ ...e, rsvps: going ? e.rsvps.filter((x) => x !== u.id) : [...e.rsvps, u.id] }));
           if (going) { set((s) => ({ tickets: s.tickets.filter((t) => !(t.eventId === eventId && t.userId === u.id && t.kind === 'rsvp')) })); cancelEventReminders(eventId); }
           else {
@@ -287,6 +356,7 @@ export const useApp = createWithEqualityFn<State & Actions>()(
 
         requestJoin: (eventId, note) => {
           const u = me(); const ev = get().events.find((e) => e.id === eventId); if (!u || !ev) return;
+          if (LIVE) { void run(remote.requestJoin(eventId, note), 'Request sent to the host.'); return; }
           if (get().requests.some((r) => r.eventId === eventId && r.userId === u.id && r.status === 'pending')) return;
           set((s) => ({ requests: [{ id: uid('jr_'), eventId, userId: u.id, note, status: 'pending', createdAt: nowIso() }, ...s.requests] }));
           notify(ev.hostId, 'request', 'New request to join', `${u.name} asked to come to ${ev.title}.`, `/hosting/manage/${ev.id}`);
@@ -294,12 +364,22 @@ export const useApp = createWithEqualityFn<State & Actions>()(
 
         respondRequest: (id, accept) => {
           const r = get().requests.find((x) => x.id === id); if (!r) return;
+          if (LIVE) {
+            set((s) => ({ requests: s.requests.map((x) => (x.id === id ? { ...x, status: accept ? 'accepted' : 'declined' } : x)) }));
+            void run(remote.respondRequest(id, accept));
+            return;
+          }
           const ev = get().events.find((e) => e.id === r.eventId);
           set((s) => ({ requests: s.requests.map((x) => (x.id === id ? { ...x, status: accept ? 'accepted' : 'declined' } : x)) }));
           notify(r.userId, 'request', accept ? 'You’re in!' : 'Request declined', accept ? `${ev?.title}: the host said yes. Grab your seat now.` : `${ev?.title}: the host couldn’t fit you this time.`, `/event/${r.eventId}`);
         },
 
-        checkIn: (eventId, code) => {
+        checkIn: async (eventId, code) => {
+          if (LIVE) {
+            const r = await run(remote.checkIn(eventId, code.trim().toUpperCase()));
+            if (!r) return { status: 'error' };
+            return { status: r.status, name: r.name, ticket: get().tickets.find((x) => x.code === code.trim().toUpperCase()) };
+          }
           const t = get().tickets.find((x) => x.code === code.trim().toUpperCase());
           if (!t) return { status: 'not-found' };
           if (t.eventId !== eventId) return { status: 'wrong-event', ticket: t };
@@ -311,17 +391,20 @@ export const useApp = createWithEqualityFn<State & Actions>()(
 
         addReview: (eventId, rating, text) => {
           const u = me(); const ev = get().events.find((e) => e.id === eventId); if (!u || !ev) return;
+          if (LIVE) { void run(remote.addReview(eventId, rating, text), 'Thanks! Your review shows once it’s checked.'); return; }
           set((s) => ({ reviews: [{ id: uid('r_'), eventId, hostId: ev.hostId, userId: u.id, rating, text, status: 'pending', createdAt: nowIso() }, ...s.reviews] }));
           admins().forEach((a) => notify(a.id, 'admin', 'Review to check', `${u.name} reviewed ${ev.title}.`, '/admin/moderation'));
         },
 
         moderateReview: (id, approve) => {
           const r = get().reviews.find((x) => x.id === id); if (!r) return;
+          if (LIVE) { set((s) => ({ reviews: s.reviews.filter((x) => x.id !== id || approve) })); void run(remote.moderateReview(id, approve)); return; }
           set((s) => ({ reviews: s.reviews.map((x) => (x.id === id ? { ...x, status: approve ? 'approved' : 'rejected' } : x)) }));
           if (approve) notify(r.hostId, 'review', 'New review', `You got a ${r.rating}-star review.`, `/hosts/${r.hostId}`);
         },
 
         openThread: (otherId) => {
+          if (LIVE) return remote.openThread(otherId);
           const id = get().meId!;
           const t = get().threads.find((x) => x.members.includes(id) && x.members.includes(otherId));
           if (t) return t.id;
@@ -332,6 +415,13 @@ export const useApp = createWithEqualityFn<State & Actions>()(
 
         sendMessage: (threadId, text) => {
           const u = me(); if (!u || !text.trim()) return;
+          if (LIVE) {
+            // Show it straight away; the listener replaces it with the stored copy.
+            const temp = { id: uid('tmp_'), from: u.id, text: text.trim(), at: nowIso() };
+            set((s) => ({ threads: s.threads.map((t) => (t.id === threadId ? { ...t, messages: [...t.messages, temp] } : t)) }));
+            void run(remote.sendMessage(threadId, text.trim()));
+            return;
+          }
           const th = get().threads.find((t) => t.id === threadId); if (!th) return;
           const other = th.members.find((m) => m !== u.id)!;
           const blockedByOther = get().users.find((x) => x.id === other)?.blocked.includes(u.id);
@@ -341,54 +431,84 @@ export const useApp = createWithEqualityFn<State & Actions>()(
           if (!blockedByOther) notify(other, 'message', u.name, text.trim().slice(0, 90), `/chat/${threadId}`);
         },
 
-        markThreadRead: (threadId) => set((s) => ({ threads: s.threads.map((t) => (t.id === threadId ? { ...t, readBy: { ...t.readBy, [s.meId!]: nowIso() } } : t)) })),
+        markThreadRead: (threadId) => {
+          set((s) => ({ threads: s.threads.map((t) => (t.id === threadId ? { ...t, readBy: { ...t.readBy, [s.meId!]: nowIso() } } : t)) }));
+          if (LIVE) void remote.markThreadRead(threadId).catch(() => {});
+        },
 
-        markNotifRead: (id) => set((s) => ({ notifications: s.notifications.map((n) => (n.userId === s.meId && (!id || n.id === id) ? { ...n, read: true } : n)) })),
+        markNotifRead: (id) => {
+          const ids = get().notifications.filter((n) => n.userId === get().meId && !n.read && (!id || n.id === id)).map((n) => n.id);
+          if (!ids.length) return;
+          set((s) => ({ notifications: s.notifications.map((n) => (ids.includes(n.id) ? { ...n, read: true } : n)) }));
+          if (LIVE) void remote.markNotifRead(ids).catch(() => {});
+        },
 
         toggleBlock: (userId) => {
           const u = me(); if (!u) return;
-          get().updateMe({ blocked: u.blocked.includes(userId) ? u.blocked.filter((x) => x !== userId) : [...u.blocked, userId] });
+          const block = !u.blocked.includes(userId);
+          set((s) => ({ users: s.users.map((x) => (x.id === u.id ? { ...x, blocked: block ? [...u.blocked, userId] : u.blocked.filter((y) => y !== userId) } : x)) }));
+          if (LIVE) void run(remote.toggleBlock(userId, block));
         },
 
         report: (r) => {
           const id = get().meId!;
+          if (LIVE) { void run(remote.report(r), 'Thanks — our team will look at it.'); return; }
           set((s) => ({ reports: [{ ...r, id: uid('rp_'), reporterId: id, status: 'open', createdAt: nowIso() }, ...s.reports] }));
           admins().forEach((a) => notify(a.id, 'admin', 'New report', `${r.reason} — ${r.targetType}`, '/admin/reports'));
         },
 
-        resolveReport: (id, status) => set((s) => ({ reports: s.reports.map((r) => (r.id === id ? { ...r, status } : r)) })),
+        resolveReport: (id, status) => {
+          set((s) => ({ reports: s.reports.map((r) => (r.id === id ? { ...r, status } : r)) }));
+          if (LIVE) void run(remote.resolveReport(id, status));
+        },
 
         submitSupport: (subject, body) => {
           const id = get().meId ?? 'anon';
+          if (LIVE) { void run(remote.submitSupport(subject, body)); return; }
           set((s) => ({ support: [{ id: uid('sp_'), userId: id, subject, body, createdAt: nowIso() }, ...s.support] }));
         },
 
-        becomeHost: (a) => {
+        becomeHost: async (a) => {
           const u = me()!;
-          get().updateMe({ role: u.role === 'admin' ? 'admin' : 'host', hostType: a.who, groupName: a.groupName });
+          if (LIVE) {
+            const ok = await run(remote.becomeHost(a.who, a.groupName));
+            if (!ok) return null;
+            set((s) => ({ users: s.users.map((x) => (x.id === u.id ? { ...x, role: u.role === 'admin' ? 'admin' : 'host', hostType: a.who, groupName: a.groupName } : x)) }));
+          } else {
+            get().updateMe({ role: u.role === 'admin' ? 'admin' : 'host', hostType: a.who, groupName: a.groupName });
+          }
           set((s) => ({ hostOnboarded: { ...s.hostOnboarded, [u.id]: true } }));
           const titles: Record<string, string> = { Food: 'Backyard Plate Sale', Music: 'Block Party', Sports: 'Field Day', Fundraiser: 'Fundraiser Fish Fry', 'Food Truck': 'Truck Pop-Up', Community: 'Neighborhood Cookout', Church: 'Church Fellowship Dinner' };
-          return get().saveEvent({
+          const first = {
+            ...(LIVE ? { id: `local_${Date.now().toString(36)}` } : {}),
             title: titles[a.what] ?? 'My Cookout',
             category: a.what,
             isFree: a.pay === 'free',
             donations: a.pay === 'donations',
             items: a.pay === 'plates' ? [{ id: 'i1', name: 'Plate', kind: 'plate', price: 15, qty: 50, sold: 0 }] : a.pay === 'tickets' ? [{ id: 'i1', name: 'General admission', kind: 'ticket', price: 10, qty: 100, sold: 0 }] : [],
             start: a.when,
-          }, false);
+          } as Partial<CookoutEvent>;
+          // Live: the starter flyer stays on the phone until the host finishes it and saves (the server needs a venue and description).
+          return saveLocal(first, false);
         },
 
         startTrial: () => {
           const u = me(); if (!u || u.usedTrial) return;
+          if (LIVE) {
+            set((s) => ({ users: s.users.map((x) => (x.id === u.id ? { ...x, plan: 'platinum', usedTrial: true, trialEndsAt: addDays(new Date(), 30).toISOString() } : x)) }));
+            void run(remote.startTrial());
+            return;
+          }
           const ends = addDays(new Date(), 30);
           get().updateMe({ plan: 'platinum', trialEndsAt: ends.toISOString(), usedTrial: true });
           notify(u.id, 'system', 'Platinum is on — free for 30 days', 'No card needed. We’ll remind you 3 days before it goes back to Free.', '/hosting/plans');
         },
 
-        setPlan: (plan) => get().updateMe({ plan, trialEndsAt: undefined }),
+        // Live plan changes come from the billing system on the server; this only exists for demo builds.
+        setPlan: (plan) => { if (!LIVE) get().updateMe({ plan, trialEndsAt: undefined }); },
 
         checkTrial: () => {
-          const u = me(); if (!u?.trialEndsAt) return;
+          const u = me(); if (!u?.trialEndsAt || LIVE) return; // live: the trialSweep job handles this
           const end = new Date(u.trialEndsAt).getTime();
           const left = end - Date.now();
           if (left <= 0) {
@@ -399,57 +519,53 @@ export const useApp = createWithEqualityFn<State & Actions>()(
           }
         },
 
-        connectStripe: () => get().updateMe({ stripeConnected: true }), // Stripe Connect onboarding link opens in a browser in production
+        connectStripe: () => {
+          if (LIVE) { void run(remote.connectStripe()); return; } // opens Stripe's onboarding page; a webhook marks the bank connected
+          get().updateMe({ stripeConnected: true });
+        },
 
-        saveEvent: (draft, submit) => {
-          const u = me()!;
-          const existing = draft.id ? get().events.find((e) => e.id === draft.id) : undefined;
-          const start = draft.start ?? existing?.start ?? addDays(new Date(), 7).toISOString();
-          const ev: CookoutEvent = {
-            id: existing?.id ?? uid('e_'),
-            hostId: existing?.hostId ?? u.id,
-            title: 'Untitled cookout', category: 'Food', description: '', capacity: 100, items: [], isFree: false, isPrivate: false, donations: false,
-            venue: { name: '', address: '', lat: seed.DEFAULT_CENTER.lat, lng: seed.DEFAULT_CENTER.lng },
-            flyer: { palette: Math.floor(Math.random() * 7), motif: 'sun' },
-            volunteerRoles: [], rsvps: [], createdAt: nowIso(),
-            ...existing,
-            ...draft,
-            start,
-            end: draft.end ?? existing?.end ?? new Date(new Date(start).getTime() + 4 * 3600000).toISOString(),
-            status: submit ? 'pending' : existing?.status === 'approved' ? 'approved' : existing?.status ?? 'draft',
-            adminNote: submit ? undefined : existing?.adminNote,
-            updatedAt: nowIso(),
-          } as CookoutEvent;
-          set((s) => ({ events: existing ? s.events.map((e) => (e.id === ev.id ? ev : e)) : [ev, ...s.events] }));
-          if (submit) {
-            admins().forEach((a) => notify(a.id, 'admin', existing ? 'Event changed — review needed' : 'New event to review', ev.title, `/admin/review/${ev.id}`));
-            if (existing?.status === 'approved') {
-              const holders = new Set(get().tickets.filter((t) => t.eventId === ev.id).map((t) => t.userId));
-              holders.forEach((h) => notify(h, 'eventChange', 'Event updated', `${ev.title} has new details. Check the time and place.`, `/event/${ev.id}`));
-              if (holders.has(get().meId ?? '')) remind(ev.id);
-            }
+        saveEvent: async (draft, submit, onProgress) => {
+          if (LIVE) {
+            // A first draft made during host setup exists only on this phone until it is saved for real.
+            const id = draft.id?.startsWith('local_') ? undefined : draft.id;
+            const nid = (await run(() => remote.saveEvent({ ...draft, id }, submit, onProgress))) ?? null;
+            if (nid && draft.id !== nid) set((s) => ({ events: s.events.filter((e) => e.id !== draft.id) }));
+            return nid;
           }
-          return ev.id;
+          return saveLocal(draft, submit);
         },
 
         cancelEvent: (id) => {
           const ev = get().events.find((e) => e.id === id); if (!ev) return;
+          if (LIVE) { patchEvent(id, (e) => ({ ...e, status: 'cancelled' })); void run(remote.cancelEvent(id), 'Event cancelled. Guests have been told.'); return; }
           patchEvent(id, (e) => ({ ...e, status: 'cancelled', updatedAt: nowIso() }));
           const holders = new Set(get().tickets.filter((t) => t.eventId === id).map((t) => t.userId));
           cancelEventReminders(id);
           holders.forEach((h) => notify(h, 'eventChange', 'Event cancelled', `${ev.title} was cancelled. Paid plates are refunded to your card.`, `/event/${id}`));
         },
 
+        // Live: the Stripe webhook sets featuredUntil after the boost payment clears; this is the optimistic view.
         promote: (eventId, days) => patchEvent(eventId, (e) => ({ ...e, featuredUntil: addDays(new Date(), days).toISOString() })),
-        setTruck: (eventId, loc) => patchEvent(eventId, (e) => ({ ...e, truck: loc ?? (e.truck ? { ...e.truck, live: false } : undefined) })),
+        setTruck: (eventId, loc) => {
+          if (LIVE) void run(remote.setTruck(eventId, loc));
+          patchEvent(eventId, (e) => ({ ...e, truck: loc ?? (e.truck ? { ...e.truck, live: false } : undefined) }));
+        },
 
-        addVolunteerRole: (eventId, r) => patchEvent(eventId, (e) => ({ ...e, volunteerRoles: [...e.volunteerRoles, { ...r, id: uid('v_'), takenBy: [] }] })),
+        addVolunteerRole: (eventId, r) => {
+          if (LIVE) { void run(remote.addVolunteerRole(eventId, r)); return; }
+          patchEvent(eventId, (e) => ({ ...e, volunteerRoles: [...e.volunteerRoles, { ...r, id: uid('v_'), takenBy: [] }] }));
+        },
 
         toggleVolunteer: (eventId, roleId) => {
           const u = me(); const ev = get().events.find((e) => e.id === eventId); if (!u || !ev) return;
           const role = ev.volunteerRoles.find((r) => r.id === roleId); if (!role) return;
           const has = role.takenBy.includes(u.id);
           if (!has && role.takenBy.length >= role.slots) return;
+          if (LIVE) {
+            patchEvent(eventId, (e) => ({ ...e, volunteerRoles: e.volunteerRoles.map((r) => (r.id === roleId ? { ...r, takenBy: has ? r.takenBy.filter((x) => x !== u.id) : [...r.takenBy, u.id] } : r)) }));
+            void run(remote.toggleVolunteer(eventId, roleId));
+            return;
+          }
           patchEvent(eventId, (e) => ({ ...e, volunteerRoles: e.volunteerRoles.map((r) => (r.id === roleId ? { ...r, takenBy: has ? r.takenBy.filter((x) => x !== u.id) : [...r.takenBy, u.id] } : r)) }));
           if (!has) notify(ev.hostId, 'request', 'New volunteer', `${u.name} offered to help with ${role.title}.`, `/hosting/manage/${ev.id}`);
         },
@@ -457,6 +573,7 @@ export const useApp = createWithEqualityFn<State & Actions>()(
         reviewEvent: (id, decision, note) => {
           const ev = get().events.find((e) => e.id === id); if (!ev) return;
           const status = decision === 'approve' ? 'approved' : decision === 'changes' ? 'changes' : 'rejected';
+          if (LIVE) { patchEvent(id, (e) => ({ ...e, status, adminNote: note })); void run(remote.reviewEvent(id, decision, note), 'Decision sent to the host.'); return; }
           patchEvent(id, (e) => ({ ...e, status, adminNote: note, updatedAt: nowIso() }));
           const msg = decision === 'approve' ? `${ev.title} is live on Discover.` : decision === 'changes' ? `${ev.title} needs a few changes: ${note}` : `${ev.title} wasn’t approved: ${note}`;
           if (decision === 'approve' && get().tickets.some((t) => t.eventId === id && t.userId === get().meId)) remind(id);
@@ -468,8 +585,14 @@ export const useApp = createWithEqualityFn<State & Actions>()(
           notify(ev.hostId, 'system', decision === 'approve' ? 'Your event is live 🎉' : decision === 'changes' ? 'Changes requested' : 'Event not approved', msg, decision === 'approve' ? `/event/${id}` : `/hosting/create?id=${id}`);
         },
 
-        setSuspended: (userId, suspended) => set((s) => ({ users: s.users.map((u) => (u.id === userId ? { ...u, suspended } : u)) })),
-        setRole: (userId, role) => set((s) => ({ users: s.users.map((u) => (u.id === userId ? { ...u, role } : u)) })),
+        setSuspended: (userId, suspended) => {
+          set((s) => ({ users: s.users.map((u) => (u.id === userId ? { ...u, suspended } : u)) }));
+          if (LIVE) void run(remote.setSuspended(userId, suspended));
+        },
+        setRole: (userId, role) => {
+          set((s) => ({ users: s.users.map((u) => (u.id === userId ? { ...u, role } : u)) }));
+          if (LIVE) void run(remote.setRole(userId, role));
+        },
 
         resetDemo: () => set({ ...initialData(), meId: null, tourDone: {}, saved: { u_guest: ['e_jazz'] } }),
 
@@ -485,6 +608,11 @@ export const useApp = createWithEqualityFn<State & Actions>()(
       name: 'cookout-app-v2',
       storage: createJSONStorage(() => AsyncStorage),
       version: 3,
+      // Live builds keep only preferences on the device; everything else comes fresh from the server
+      // (so messages, tickets and other people's names are never left in plain on-device storage).
+      partialize: (s) => (LIVE
+        ? { meId: s.meId, seenIntro: s.seenIntro, profileDone: s.profileDone, tourDone: s.tourDone, hostOnboarded: s.hostOnboarded, themePref: s.themePref }
+        : { ...s, toast: null }) as State & Actions,
       // v3 added follows, pickup slots, diet tags and waitlists: refresh the on-device demo data, keep the session.
       migrate: (persisted) => ({ ...(persisted as State), ...initialData() }) as State & Actions,
     },

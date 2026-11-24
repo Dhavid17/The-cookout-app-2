@@ -60,12 +60,20 @@ export const eventInput = z.object({
   submit: z.boolean(),
 }).strict();
 
+const FIELD_LABELS: Record<string, string> = {
+  title: 'event name (3–40 characters)', tagline: 'tagline', description: 'description (at least 20 characters)', start: 'start time', end: 'end time',
+  venue: 'venue name and street address', capacity: 'capacity', items: 'plates and tickets (name, price and quantity)', flyer: 'flyer colors',
+  coverUri: 'cover photo', videoUri: 'video', pickupSlots: 'pickup times', note: 'note', text: 'message', rating: 'rating',
+};
+
 /** Parse callable input or throw a clean `invalid-argument` (never echo raw input back). */
 export function parse<T extends z.ZodTypeAny>(schema: T, data: unknown): z.infer<T> {
   const r = schema.safeParse(data);
   if (!r.success) {
     const first = r.error.issues[0];
-    throw new HttpsError('invalid-argument', `${first.path.join('.') || 'input'}: ${first.message}`);
+    const label = FIELD_LABELS[String(first.path[0] ?? '')];
+    // Plain sentence for known form fields; never echo raw input back.
+    throw new HttpsError('invalid-argument', label ? `Please check the ${label} and try again.` : `${first.path.join('.') || 'input'}: ${first.message}`);
   }
   return r.data;
 }

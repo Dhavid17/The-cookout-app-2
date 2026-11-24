@@ -46,7 +46,8 @@ export default function Promote() {
               </Animated.View>
             ))}
             <Button title={`Boost for $${opt.price}`} icon="rocket-outline" loading={busy} onPress={async () => {
-              setBusy(true); const r = await pay({ amount: opt.price, label: `Boost ${days} days`, metadata: { eventId: e.id, boostDays: String(days) } }); setBusy(false);
+              setBusy(true); const r = await pay({ kind: 'boost', amount: opt.price, label: `Boost ${days} days`, eventId: e.id, days: days as 3 | 7 | 14 }); setBusy(false);
+              if (!r.ok && !r.cancelled) useApp.getState().showToast(r.error, 'error');
               if (r.ok) { useApp.getState().promote(e.id, days); tap('success'); setDone(true); }
             }} />
             <Txt v="small" muted center>One-time payment. No auto-renew.</Txt>

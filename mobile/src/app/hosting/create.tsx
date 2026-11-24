@@ -99,10 +99,15 @@ export default function CreateEvent() {
     return Object.keys(e).length === 0;
   };
 
-  const save = (submit: boolean) => {
+  const [saving, setSaving] = useState<{ label: string; pct: number } | null>(null);
+  const save = async (submit: boolean) => {
+    if (saving) return;
     if (submit) for (const s of [0, 1, 2, 4]) if (!validate(s)) { setStep(s); return; }
     const { id: _ignore, status: _s, createdAt: _c, updatedAt: _u, hostId: _h, ...rest } = draft;
-    const nid = useApp.getState().saveEvent({ ...(existing ? { id: existing.id } : {}), ...rest, title: title.trim() || 'Untitled cookout' }, submit);
+    setSaving({ label: 'Saving', pct: 0 });
+    const nid = await useApp.getState().saveEvent({ ...(existing ? { id: existing.id } : {}), ...rest, title: title.trim() || 'Untitled cookout' }, submit, (label, pct) => setSaving({ label, pct }));
+    setSaving(null);
+    if (!nid) { tap('warning'); return; }
     tap('success');
     router.replace(submit ? `/hosting/manage/${nid}?submitted=1` : `/hosting/manage/${nid}`);
   };
@@ -333,7 +338,13 @@ export default function CreateEvent() {
           </Animated.View>
         </ScrollView>
         <View style={{ padding: 20, paddingTop: 10, borderTopWidth: 1, borderColor: c.line }}>
-          {step < 5 ? <Button title="Continue" icon="arrow-forward" onPress={next} /> : <Button title={existing?.status === 'approved' ? 'Submit changes for review' : 'Send for review'} icon="paper-plane-outline" onPress={() => save(true)} />}
+          {!!saving && (
+            <View style={{ gap: 6, marginBottom: 10 }}>
+              <Txt v="small" muted>{saving.label}{saving.pct > 0 && saving.pct < 1 ? ` · ${Math.round(saving.pct * 100)}%` : '…'}</Txt>
+              <View style={{ height: 4, backgroundColor: c.surfaceAlt, borderRadius: 2, overflow: 'hidden' }}><View style={{ width: `${Math.max(5, saving.pct * 100)}%`, height: 4, backgroundColor: c.accent }} /></View>
+            </View>
+          )}
+          {step < 5 ? <Button title="Continue" icon="arrow-forward" onPress={next} /> : <Button title={existing?.status === 'approved' ? 'Submit changes for review' : 'Send for review'} icon="paper-plane-outline" loading={!!saving} onPress={() => save(true)} />}
         </View>
       </KeyboardAvoidingView>
     </Screen>

@@ -27,6 +27,7 @@ export default function Checkout() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [done, setDone] = useState<Ticket | null>(null);
+  const [pendingTicketId, setPendingTicketId] = useState<string | null>(null);
   const [slot, setSlot] = useState<string | undefined>(() => e?.pickupSlots?.find((s) => s.taken < s.capacity)?.id);
   if (!e) return null;
   const hasSlots = !!e.pickupSlots?.some((s) => s.taken < s.capacity);
@@ -39,14 +40,22 @@ export default function Checkout() {
   const submit = async () => {
     setBusy(true); setErr('');
     if (hasSlots && !slot) { setErr('Pick a pickup time first.'); setBusy(false); return; }
-    const r = await pay({ amount: total, label: e.title, metadata: { eventId: e.id, ...(slot ? { slotId: slot } : {}) } });
+    const lines = Object.entries(qty).filter(([, q]) => q > 0).map(([itemId, q]) => ({ itemId, qty: q }));
+    const r = await pay({ kind: 'order', amount: total, label: e.title, eventId: e.id, lines, donation, ...(hasSlots && slot ? { slotId: slot } : {}) });
     setBusy(false);
     if (!r.ok) { if (!r.cancelled) setErr(r.error); return; }
+    if (!r.demo) {
+      // Live: Stripe confirmed the charge; the server webhook creates the ticket (id pi_<payment id>) in a moment.
+      tap('success');
+      setPendingTicketId(`pi_${r.paymentIntentId}`);
+      return;
+    }
     const t = useApp.getState().purchase(e.id, Object.entries(qty).map(([itemId, q]) => ({ itemId, qty: q })), donation, hasSlots ? slot : undefined);
     if (!t) { setErr('That pickup time just filled up. Pick another one.'); return; }
     if (t) { tap('success'); setDone(t); localAlert('You’re all set 🔥', `${count} item${count > 1 ? 's' : ''} for ${e.title}. Show your QR at the door.`, `/ticket/${t.id}`); }
   };
 
+  if (pendingTicketId) return <PendingSuccess ticketId={pendingTicketId} event={e} />;
   if (done) return <Success ticket={done} event={e} />;
 
   return (
@@ -128,6 +137,21 @@ function Stepper({ icon, onPress, disabled, label }: { icon: 'add' | 'remove'; o
 
 function Line({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
   return <Row style={{ justifyContent: 'space-between' }}><Txt v={bold ? 'h3' : 'body'} muted={!bold}>{label}</Txt><Txt v={bold ? 'h2' : 'bodyStrong'}>{value}</Txt></Row>;
+}
+
+/** Live payments: wait for the webhook to issue the ticket, then show the normal success screen. */
+function PendingSuccess({ ticketId, event }: { ticketId: string; event: CookoutEvent }) {
+  const ticket = useApp((s) => s.tickets.find((t) => t.id === ticketId));
+  const { c } = useTheme();
+  if (ticket) return <Success ticket={ticket} event={event} />;
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 14 }}>
+      <Animated.View entering={ZoomIn.springify()}><Ionicons name="card" size={64} color={c.success} /></Animated.View>
+      <Txt v="h1" center>Payment received</Txt>
+      <Txt muted center>Issuing your QR code… this takes a few seconds. You’ll also get a notification when it’s ready.</Txt>
+      <Button kind="ghost" title="I’ll check Tickets later" onPress={() => router.replace('/tickets')} />
+    </View>
+  );
 }
 
 function Success({ ticket, event }: { ticket: Ticket; event: CookoutEvent }) {

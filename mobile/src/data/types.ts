@@ -92,6 +92,8 @@ export type CookoutEvent = {
   pickupSlots?: PickupSlot[];
   /** Guests waiting for more plates once everything sells out. */
   waitlist?: string[];
+  /** How many people are waiting (live mode: names stay on the server). */
+  waitlistCount?: number;
   /** Short promo clip shown on the event page. */
   videoUri?: string;
   createdAt: string;
@@ -112,6 +114,7 @@ export type Ticket = {
   checkedInAt?: string;
   slotId?: string;
   slotStart?: string;
+  refundedAt?: string;
 };
 
 export type JoinRequest = { id: string; eventId: string; userId: string; note: string; status: 'pending' | 'accepted' | 'declined'; createdAt: string };

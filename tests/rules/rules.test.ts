@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, deleteDoc, where, addDoc } from 'firebase/firestore';
+import { collection, collectionGroup, doc, documentId, getDoc, getDocs, limit, orderBy, query, setDoc, updateDoc, deleteDoc, where, addDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getBytes } from 'firebase/storage';
 
 let env: RulesTestEnvironment;
@@ -45,6 +45,7 @@ beforeEach(async () => {
     await setDoc(doc(db, 'threads/alice__bob/messages/m2'), { from: 'bob', text: 'blocked msg', hidden: true });
     await setDoc(doc(db, 'notifications/n1'), { userId: 'alice', read: false, title: 'x' });
     await setDoc(doc(db, 'reports/r1'), { reporterId: 'alice' });
+    await setDoc(doc(db, 'events/live/waitlist/carol'), { uid: 'carol', eventId: 'live', at: 'x' });
     await setDoc(doc(db, 'reviews/rv1'), { userId: 'carol', hostId: 'bob', status: 'pending' });
   });
 });
@@ -99,6 +100,9 @@ describe('events', () => {
     await assertFails(getDoc(doc(as('bob'), 'events/live/waitlist/alice')));
     await assertFails(setDoc(doc(as('alice'), 'events/live/waitlist/alice'), { at: 'now' }));
     await assertFails(getDocs(collection(as('alice'), 'events/live/waitlist')));
+    await assertSucceeds(getDoc(doc(as('alice'), 'events/live/waitlist/alice')));
+    await assertSucceeds(getDocs(query(collectionGroup(as('alice'), 'waitlist'), where('uid', '==', 'alice'))));
+    await assertFails(getDocs(query(collectionGroup(as('alice'), 'waitlist'), where('uid', '==', 'carol'))));
   });
   it('private address: host and accepted guests only', async () => {
     await assertSucceeds(getDoc(doc(as('bob'), 'events/priv/secure/venue')));
@@ -196,5 +200,52 @@ describe('storage', () => {
   it('unknown paths are closed and signed-out users read nothing', async () => {
     await assertFails(uploadBytes(ref(st('alice'), 'public/x.png'), png, { contentType: 'image/png' }));
     await assertFails(getBytes(ref(env.unauthenticatedContext().storage(), 'avatars/alice/me.png')));
+  });
+});
+
+// The exact queries the app's live sync runs (mobile/src/services/live.ts). Each must be allowed for the
+// signed-in user — a query the rules can't prove safe is rejected whole — and must not reach other people's data.
+describe('live app queries', () => {
+  it('a guest can run every feed query the app uses', async () => {
+    const db = as('alice');
+    await assertSucceeds(getDocs(query(collection(db, 'events'), where('status', 'in', ['approved', 'cancelled']), orderBy('start', 'desc'), limit(400))));
+    await assertSucceeds(getDocs(query(collection(db, 'events'), where('hostId', '==', 'alice'), limit(200))));
+    await assertSucceeds(getDocs(query(collection(db, 'tickets'), where('userId', '==', 'alice'), limit(1000))));
+    await assertSucceeds(getDocs(query(collection(db, 'tickets'), where('hostId', '==', 'alice'), limit(1000))));
+    await assertSucceeds(getDocs(query(collection(db, 'requests'), where('userId', '==', 'alice'), limit(500))));
+    await assertSucceeds(getDocs(query(collection(db, 'requests'), where('hostId', '==', 'alice'), limit(500))));
+    await assertSucceeds(getDocs(query(collection(db, 'reviews'), where('status', '==', 'approved'), orderBy('createdAt', 'desc'), limit(500))));
+    await assertSucceeds(getDocs(query(collection(db, 'reviews'), where('userId', '==', 'alice'), limit(200))));
+    await assertSucceeds(getDocs(query(collection(db, 'notifications'), where('userId', '==', 'alice'), orderBy('at', 'desc'), limit(100))));
+    await assertSucceeds(getDocs(query(collection(db, 'users', 'alice', 'saved'), limit(500))));
+    await assertSucceeds(getDocs(query(collection(db, 'threads'), where('members', 'array-contains', 'alice'), limit(200))));
+    await assertSucceeds(getDocs(query(collection(db, 'threads', 'alice__bob', 'messages'), where('hidden', '==', false), orderBy('at', 'desc'), limit(200))));
+    await assertSucceeds(getDocs(query(collection(db, 'threads', 'alice__bob', 'messages'), where('from', '==', 'alice'), orderBy('at', 'desc'), limit(200))));
+    await assertSucceeds(getDocs(query(collection(db, 'profiles'), where(documentId(), 'in', ['bob']))));
+  });
+  it('the same queries pointed at someone else are refused', async () => {
+    const db = as('alice');
+    await assertFails(getDocs(query(collection(db, 'events'), where('status', '==', 'pending'))));
+    await assertFails(getDocs(query(collection(db, 'tickets'), where('userId', '==', 'carol'))));
+    await assertFails(getDocs(query(collection(db, 'notifications'), where('userId', '==', 'bob'))));
+    await assertFails(getDocs(query(collection(db, 'users', 'bob', 'saved'))));
+    await assertFails(getDocs(query(collection(db, 'threads'), where('members', 'array-contains', 'bob'))));
+    await assertFails(getDocs(query(collection(db, 'threads', 'alice__bob', 'messages'), where('from', '==', 'bob'))));
+    await assertFails(getDocs(query(collection(db, 'reviews'), where('status', '==', 'pending'))));
+    await assertFails(getDocs(query(collection(db, 'users'), limit(10))));
+  });
+  it('a guest can save and unsave events, and mark their own notifications read', async () => {
+    const db = as('alice');
+    await assertSucceeds(setDoc(doc(db, 'users/alice/saved/live'), { createdAt: 'now' }));
+    await assertSucceeds(deleteDoc(doc(db, 'users/alice/saved/live')));
+    await assertSucceeds(updateDoc(doc(db, 'notifications/n1'), { read: true }));
+  });
+  it('the admin queues need the admin claim with two-step sign-in', async () => {
+    await assertSucceeds(getDocs(query(collection(admin(), 'events'), where('status', 'in', ['pending', 'changes', 'rejected']), orderBy('updatedAt', 'desc'), limit(200))));
+    await assertSucceeds(getDocs(query(collection(admin(), 'users'), orderBy('joinedAt', 'desc'), limit(500))));
+    await assertSucceeds(getDocs(query(collection(admin(), 'reports'), orderBy('createdAt', 'desc'), limit(200))));
+    await assertSucceeds(getDocs(query(collection(admin(), 'reviews'), where('status', '==', 'pending'), limit(200))));
+    const noMfa = as('admin1', { email_verified: true, admin: true });
+    await assertFails(getDocs(query(collection(noMfa, 'reports'), limit(10))));
   });
 });

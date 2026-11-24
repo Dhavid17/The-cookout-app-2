@@ -1,18 +1,20 @@
 import { router } from 'expo-router';
 import { useApp } from '@/store/app';
-import type { User } from '@/data/types';
 
 /** After Firebase sign-in: unverified emails go to the verify screen; verified users load their profile. */
 export async function finishLiveSignIn(verified: boolean) {
   if (!verified) { router.replace('/verify-email'); return; }
   const { loadProfile } = await import('./auth');
-  const p = (await loadProfile()) as (Partial<User> & { id: string }) | null;
-  if (!p) { router.replace('/sign-in'); return; }
-  useApp.getState().adoptLiveUser({
-    id: p.id, name: p.name ?? '', email: p.email ?? '', role: p.role ?? 'guest', interests: p.interests ?? [], area: p.area ?? '',
-    notif: p.notif ?? { messages: true, eventChanges: true, nearby: true, requests: true }, plan: p.plan ?? 'free', hostType: p.hostType ?? 'individual',
-    stripeConnected: !!p.stripeConnected, blocked: p.blocked ?? [], joinedAt: p.joinedAt ?? new Date().toISOString(),
-    avatarUri: p.avatarUri, bio: p.bio, groupName: p.groupName, trialEndsAt: p.trialEndsAt, usedTrial: p.usedTrial, suspended: p.suspended,
-  });
+  // A brand-new account's profile is written by a server trigger; give it a moment.
+  type Profile = Record<string, unknown> & { id: string };
+  let p = null as Profile | null;
+  for (let i = 0; i < 6 && !p; i++) {
+    p = (await loadProfile()) as Profile | null;
+    if (!p) await new Promise((r) => setTimeout(r, 800));
+  }
+  if (!p) { useApp.getState().showToast('We couldn’t load your account. Try signing in again.', 'error'); router.replace('/sign-in'); return; }
+  const { toMe, startLiveSync } = await import('./live');
+  useApp.getState().adoptLiveUser(toMe(p.id, p));
+  startLiveSync(p.id);
   router.replace('/');
 }

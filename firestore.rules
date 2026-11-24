@@ -90,8 +90,14 @@ service cloud.firestore {
 
       // "Notify me" list for sold-out events. Who is waiting stays private; toggleWaitlist / restockItem manage it.
       match /waitlist/{uid} {
-        allow read, write: if false;
+        allow get: if isSelf(uid);
+        allow list, write: if false;
       }
+    }
+
+    // Lets a user find the waitlists they joined (collection-group query filtered on their own uid).
+    match /{path=**}/waitlist/{uid} {
+      allow list: if verified() && resource.data.uid == request.auth.uid;
     }
 
     // ---------- tickets (plates, tickets, RSVPs) ----------
