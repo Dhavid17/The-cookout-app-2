@@ -10,7 +10,8 @@ import { FlyerArt } from '@/components/Flyer';
 import { useApp } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
 import { flyerPalettes, fonts, palette } from '@/theme/tokens';
-import { fullDate, money2, timeRange } from '@/lib/format';
+import { clock, fullDate, money2, timeRange } from '@/lib/format';
+import { addToCalendar } from '@/services/calendar';
 
 export default function TicketScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -65,6 +66,7 @@ export default function TicketScreen() {
               <QRCode value={t.code} size={cardW * 0.58} color={palette.charcoal} backgroundColor={palette.white} />
             </View>
             <Txt v="mono" color={palette.charcoal} style={{ fontSize: 18, fontFamily: fonts.displayBold, letterSpacing: 3 }}>{t.code}</Txt>
+            {!!t.slotStart && <Pill tone="ink" icon="time-outline" label={`Pickup at ${clock(t.slotStart)}`} />}
             {t.checkedInAt ? <Pill tone="green" icon="checkmark-circle" label="Checked in — enjoy!" /> : <Txt v="small" color={palette.ash} center>{e.title} · {me?.name}</Txt>}
             <View style={{ position: 'absolute', left: -14, top: cardH * 0.72, width: 28, height: 28, borderRadius: 14, backgroundColor: palette.charcoal }} />
             <View style={{ position: 'absolute', right: -14, top: cardH * 0.72, width: 28, height: 28, borderRadius: 14, backgroundColor: palette.charcoal }} />
@@ -75,7 +77,22 @@ export default function TicketScreen() {
 
       <View style={{ padding: 24, paddingBottom: insets.bottom + 20, gap: 10 }}>
         <Row gap={6} style={{ justifyContent: 'center' }}><Ionicons name="sync-outline" size={14} color={palette.paperDeep} /><Txt v="small" color={palette.paperDeep}>Tap the ticket to flip it</Txt></Row>
-        <Button title={back ? 'Show details' : 'Show QR code'} kind="primary" icon={back ? 'document-text-outline' : 'qr-code-outline'} onPress={doFlip} />
+        <Row gap={10}>
+          <Button style={{ flex: 1 }} title={back ? 'Show details' : 'Show QR code'} kind="primary" icon={back ? 'document-text-outline' : 'qr-code-outline'} onPress={doFlip} />
+          <IconBtn
+            name="calendar-outline"
+            tone="glass"
+            size={52}
+            label="Add to calendar"
+            onPress={() => addToCalendar({
+              title: t.slotStart ? `Pick up: ${e.title}` : e.title,
+              start: t.slotStart ?? e.start,
+              end: t.slotStart ? new Date(new Date(t.slotStart).getTime() + 3600000).toISOString() : e.end,
+              location: `${e.venue.name}, ${e.venue.address}`,
+              notes: `Ticket ${t.code}`,
+            })}
+          />
+        </Row>
       </View>
     </View>
   );

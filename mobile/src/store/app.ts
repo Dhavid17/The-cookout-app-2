@@ -57,7 +57,10 @@ type Actions = {
   deleteAccount: () => void;
 
   toggleSave: (eventId: string) => void;
-  purchase: (eventId: string, lines: { itemId: string; qty: number }[], donation?: number) => Ticket | null;
+  purchase: (eventId: string, lines: { itemId: string; qty: number }[], donation?: number, slotId?: string) => Ticket | null;
+  toggleFollow: (hostId: string) => void;
+  toggleWaitlist: (eventId: string) => void;
+  restock: (eventId: string, itemId: string, add: number) => void;
   toggleRsvp: (eventId: string) => void;
   requestJoin: (eventId: string, note: string) => void;
   respondRequest: (id: string, accept: boolean) => void;
@@ -119,7 +122,7 @@ export const useApp = createWithEqualityFn<State & Actions>()(
       const notify = (userId: string, type: NotifType, title: string, body: string, href?: string) => {
         const u = get().users.find((x) => x.id === userId);
         if (!u) return;
-        const map: Partial<Record<NotifType, keyof User['notif']>> = { message: 'messages', eventChange: 'eventChanges', reminder: 'eventChanges', nearby: 'nearby', request: 'requests' };
+        const map: Partial<Record<NotifType, keyof User['notif']>> = { message: 'messages', eventChange: 'eventChanges', reminder: 'eventChanges', waitlist: 'eventChanges', nearby: 'nearby', follow: 'nearby', request: 'requests' };
         const key = map[type];
         if (key && !u.notif[key]) return;
         const n: AppNotification = { id: uid('n_'), userId, type, title, body, at: nowIso(), read: false, href };
@@ -220,9 +223,11 @@ export const useApp = createWithEqualityFn<State & Actions>()(
           });
         },
 
-        purchase: (eventId, lines, donation = 0) => {
+        purchase: (eventId, lines, donation = 0, slotId) => {
           const u = me(); const ev = get().events.find((e) => e.id === eventId);
           if (!u || !ev) return null;
+          const slot = slotId ? ev.pickupSlots?.find((x) => x.id === slotId) : undefined;
+          if (slotId && (!slot || slot.taken >= slot.capacity)) return null; // slot filled while the guest was choosing
           const items = lines.filter((l) => l.qty > 0).map((l) => {
             const it = ev.items.find((i) => i.id === l.itemId)!;
             return { itemId: it.id, name: it.name, qty: Math.min(l.qty, it.qty - it.sold), unitPrice: it.price };
@@ -231,12 +236,40 @@ export const useApp = createWithEqualityFn<State & Actions>()(
           const count = items.reduce((a, l) => a + l.qty, 0);
           const subtotal = items.reduce((a, l) => a + l.qty * l.unitPrice, 0) + donation;
           const fee = count * SERVICE_FEE;
-          const t: Ticket = { id: uid('t_'), code: ticketCode(), eventId, userId: u.id, kind: 'paid', lines: items, subtotal, fee, total: subtotal + fee, createdAt: nowIso() };
+          const t: Ticket = { id: uid('t_'), code: ticketCode(), eventId, userId: u.id, kind: 'paid', lines: items, subtotal, fee, total: subtotal + fee, createdAt: nowIso(), slotId: slot?.id, slotStart: slot?.start };
           set((s) => ({ tickets: [t, ...s.tickets] }));
-          patchEvent(eventId, (e) => ({ ...e, items: e.items.map((i) => { const l = items.find((x) => x.itemId === i.id); return l ? { ...i, sold: i.sold + l.qty } : i; }) }));
+          patchEvent(eventId, (e) => ({
+            ...e,
+            items: e.items.map((i) => { const l = items.find((x) => x.itemId === i.id); return l ? { ...i, sold: i.sold + l.qty } : i; }),
+            pickupSlots: e.pickupSlots?.map((x) => (x.id === slot?.id ? { ...x, taken: x.taken + 1 } : x)),
+            waitlist: e.waitlist?.filter((x) => x !== u.id),
+          }));
           remind(eventId);
           notify(ev.hostId, 'order', 'New order', `${u.name} bought ${count} ${count === 1 ? 'item' : 'items'} for ${ev.title}.`, `/hosting/manage/${ev.id}`);
           return t;
+        },
+
+        toggleFollow: (hostId) => {
+          const u = me(); if (!u || hostId === u.id) return;
+          const list = u.following ?? [];
+          const on = !list.includes(hostId);
+          get().updateMe({ following: on ? [...list, hostId] : list.filter((x) => x !== hostId) });
+          if (on) notify(hostId, 'follow', 'New follower', `${u.name} follows you now and will hear about your next cookout.`, `/hosts/${hostId}`);
+        },
+
+        toggleWaitlist: (eventId) => {
+          const u = me(); if (!u) return;
+          patchEvent(eventId, (e) => {
+            const list = e.waitlist ?? [];
+            return { ...e, waitlist: list.includes(u.id) ? list.filter((x) => x !== u.id) : [...list, u.id] };
+          });
+        },
+
+        restock: (eventId, itemId, add) => {
+          const ev = get().events.find((e) => e.id === eventId); if (!ev || add <= 0) return;
+          const it = ev.items.find((i) => i.id === itemId); if (!it) return;
+          patchEvent(eventId, (e) => ({ ...e, items: e.items.map((i) => (i.id === itemId ? { ...i, qty: i.qty + Math.floor(add) } : i)), waitlist: [] }));
+          (ev.waitlist ?? []).forEach((w) => notify(w, 'waitlist', 'Back in stock', `${ev.title}: ${it.name} is available again. Grab yours before it goes.`, `/event/${ev.id}`));
         },
 
         toggleRsvp: (eventId) => {
@@ -427,6 +460,11 @@ export const useApp = createWithEqualityFn<State & Actions>()(
           patchEvent(id, (e) => ({ ...e, status, adminNote: note, updatedAt: nowIso() }));
           const msg = decision === 'approve' ? `${ev.title} is live on Discover.` : decision === 'changes' ? `${ev.title} needs a few changes: ${note}` : `${ev.title} wasn’t approved: ${note}`;
           if (decision === 'approve' && get().tickets.some((t) => t.eventId === id && t.userId === get().meId)) remind(id);
+          if (decision === 'approve' && ev.status === 'pending' && !ev.isPrivate) {
+            const host = get().users.find((u) => u.id === ev.hostId);
+            get().users.filter((u) => u.following?.includes(ev.hostId)).forEach((f) =>
+              notify(f.id, 'follow', `New from ${host?.name ?? 'a host you follow'}`, `${ev.title} — tap to see the flyer.`, `/event/${id}`));
+          }
           notify(ev.hostId, 'system', decision === 'approve' ? 'Your event is live 🎉' : decision === 'changes' ? 'Changes requested' : 'Event not approved', msg, decision === 'approve' ? `/event/${id}` : `/hosting/create?id=${id}`);
         },
 
@@ -446,7 +484,9 @@ export const useApp = createWithEqualityFn<State & Actions>()(
     {
       name: 'cookout-app-v2',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 2,
+      version: 3,
+      // v3 added follows, pickup slots, diet tags and waitlists: refresh the on-device demo data, keep the session.
+      migrate: (persisted) => ({ ...(persisted as State), ...initialData() }) as State & Actions,
     },
   ),
   shallow,

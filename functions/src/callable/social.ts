@@ -100,3 +100,23 @@ export const registerPushToken = onCall(opts, async (req) => {
   }
   return { ok: true };
 });
+
+/** Follow or unfollow a host. Stored server-side so the follow list can't be stuffed and the host is told once. */
+export const toggleFollow = onCall({ cors: false }, async (req) => {
+  const c = await requireUser(req);
+  await rateLimit(`follow:${c.uid}`, 60, 3600);
+  const { hostId } = parse(z.object({ hostId: id }).strict(), req.data);
+  if (hostId === c.uid) throw new HttpsError('invalid-argument', 'You can’t follow yourself.');
+  const host = (await db.doc(`users/${hostId}`).get()).data();
+  if (!host || (host.role !== 'host' && host.role !== 'admin') || host.suspended) throw new HttpsError('not-found', 'Host not found.');
+  const ref = db.doc(`users/${c.uid}`);
+  const following = await db.runTransaction(async (tx) => {
+    const list: string[] = (await tx.get(ref)).get('following') ?? [];
+    if (list.includes(hostId)) { tx.update(ref, { following: FieldValue.arrayRemove(hostId) }); return false; }
+    if (list.length >= 500) throw new HttpsError('resource-exhausted', 'You can follow up to 500 hosts.');
+    tx.update(ref, { following: FieldValue.arrayUnion(hostId) });
+    return true;
+  });
+  if (following) await notify(hostId, 'follow', 'New follower', 'Someone follows you now and will hear about your next cookout.', `/hosts/${hostId}`, { fromUid: c.uid });
+  return { following };
+});

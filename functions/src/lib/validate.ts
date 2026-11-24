@@ -19,6 +19,8 @@ export const httpsUrl = z.string().url().max(1000).refine((u) => u.startsWith('h
 export const CATEGORIES = ['Food', 'Music', 'Sports', 'Fundraiser', 'Food Truck', 'Community', 'Church'] as const;
 export const MOTIFS = ['sun', 'flame', 'stripes', 'dots', 'wave', 'checker'] as const;
 
+export const DIET_TAGS = ['vegan', 'vegetarian', 'halal', 'gluten-free', 'dairy-free', 'nut-free', 'spicy'] as const;
+
 export const saleItem = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/),
   name: text(1, 60),
@@ -26,6 +28,15 @@ export const saleItem = z.object({
   kind: z.enum(['plate', 'ticket']),
   price: z.number().min(0.5).max(500).multipleOf(0.01),
   qty: z.number().int().min(1).max(10000),
+  tags: z.array(z.enum(DIET_TAGS)).max(DIET_TAGS.length).optional(),
+  allergens: text(0, 80).optional(),
+});
+
+/** A pickup window. `taken` is never accepted from the client — the server keeps it. */
+export const pickupSlot = z.object({
+  id: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/),
+  start: isoDate,
+  capacity: z.number().int().min(1).max(1000),
 });
 
 export const eventInput = z.object({
@@ -44,6 +55,8 @@ export const eventInput = z.object({
   donations: z.boolean(),
   flyer: z.object({ palette: z.number().int().min(0).max(6), motif: z.enum(MOTIFS) }),
   coverUri: httpsUrl.optional(),
+  videoUri: httpsUrl.optional(),
+  pickupSlots: z.array(pickupSlot).max(48).optional(),
   submit: z.boolean(),
 }).strict();
 

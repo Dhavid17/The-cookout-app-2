@@ -29,6 +29,8 @@ export type User = {
   stripeConnected: boolean;
   blocked: string[];
   suspended?: boolean;
+  /** Host ids this user follows — they hear first when those hosts post a new flyer. */
+  following?: string[];
   joinedAt: string;
 };
 
@@ -42,7 +44,20 @@ export type SaleItem = {
   price: number;
   qty: number;
   sold: number;
+  /** Diet labels the host declares, so guests can filter and eat safely. */
+  tags?: DietTag[];
+  /** Free text, e.g. "Contains peanuts, shellfish". */
+  allergens?: string;
 };
+
+export const DIET_TAGS = ['vegan', 'vegetarian', 'halal', 'gluten-free', 'dairy-free', 'nut-free', 'spicy'] as const;
+export type DietTag = (typeof DIET_TAGS)[number];
+export const DIET_LABEL: Record<DietTag, string> = {
+  vegan: 'Vegan', vegetarian: 'Vegetarian', halal: 'Halal', 'gluten-free': 'Gluten-free', 'dairy-free': 'Dairy-free', 'nut-free': 'Nut-free', spicy: 'Spicy',
+};
+
+/** A pickup window, so plates are ready when guests arrive and lines stay short. */
+export type PickupSlot = { id: string; start: string; capacity: number; taken: number };
 
 export type EventStatus = 'draft' | 'pending' | 'changes' | 'approved' | 'rejected' | 'cancelled';
 
@@ -73,6 +88,12 @@ export type CookoutEvent = {
   truck?: TruckLocation;
   volunteerRoles: VolunteerRole[];
   rsvps: string[];
+  /** Optional pickup windows (plate sales). Empty = no slots, pick up any time. */
+  pickupSlots?: PickupSlot[];
+  /** Guests waiting for more plates once everything sells out. */
+  waitlist?: string[];
+  /** Short promo clip shown on the event page. */
+  videoUri?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -89,6 +110,8 @@ export type Ticket = {
   total: number;
   createdAt: string;
   checkedInAt?: string;
+  slotId?: string;
+  slotStart?: string;
 };
 
 export type JoinRequest = { id: string; eventId: string; userId: string; note: string; status: 'pending' | 'accepted' | 'declined'; createdAt: string };
@@ -98,7 +121,7 @@ export type Review = { id: string; eventId: string; hostId: string; userId: stri
 export type Message = { id: string; from: string; text: string; at: string };
 export type Thread = { id: string; members: [string, string]; messages: Message[]; readBy: Record<string, string> };
 
-export type NotifType = 'message' | 'eventChange' | 'nearby' | 'request' | 'review' | 'system' | 'admin' | 'reminder' | 'order';
+export type NotifType = 'message' | 'eventChange' | 'nearby' | 'request' | 'review' | 'system' | 'admin' | 'reminder' | 'order' | 'follow' | 'waitlist';
 export type AppNotification = { id: string; userId: string; type: NotifType; title: string; body: string; at: string; read: boolean; href?: string };
 
 export type Report = {

@@ -9,6 +9,7 @@ import { STRIPE_SECRET_KEY, stripe } from '../lib/stripe';
 import { id, parse, text } from '../lib/validate';
 import { ticketCode } from '../lib/codes';
 import { log } from '../lib/log';
+import { slotOpen, type Slot } from '../lib/slots';
 
 const withStripe = { secrets: [STRIPE_SECRET_KEY], cors: false };
 
@@ -38,6 +39,7 @@ const checkoutInput = z.object({
   eventId: id,
   lines: z.array(z.object({ itemId: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/), qty: z.number().int().min(0).max(10) })).max(10),
   donation: z.number().int().min(0).max(500).default(0),
+  slotId: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/).optional(),
 }).strict();
 
 /**
@@ -63,6 +65,7 @@ export const createCheckout = onCall(withStripe, async (req) => {
     throw new HttpsError('failed-precondition', m.startsWith('sold-out') ? 'Some plates just sold out. Lower the number and try again.' : m === 'empty-order' ? 'Pick at least one plate.' : 'That item isn’t available.');
   }
   if (order.count > 20) throw new HttpsError('invalid-argument', 'Up to 20 plates per order.');
+  if (!slotOpen(e.pickupSlots as Slot[] | undefined, input.slotId)) throw new HttpsError('failed-precondition', input.slotId ? 'That pickup time just filled up. Pick another one.' : 'Pick a pickup time.');
 
   const customer = await stripeCustomer(c.uid);
   const [ephemeralKey, pi] = await Promise.all([
@@ -77,6 +80,7 @@ export const createCheckout = onCall(withStripe, async (req) => {
         kind: 'order', uid: c.uid, eventId: input.eventId, hostId: e.hostId,
         lines: JSON.stringify(order.lines.map((l) => [l.itemId, l.qty, l.unitCents])),
         donationCents: String(order.donationCents), feeCents: String(order.feeCents), subtotalCents: String(order.subtotalCents),
+        ...(input.slotId ? { slotId: input.slotId } : {}),
       },
     }, { idempotencyKey: `checkout_${c.uid}_${input.checkoutId}` }),
   ]);
@@ -210,6 +214,8 @@ export async function fulfilOrder(pi: { id: string; amount: number; metadata: Re
   const outcome = await db.runTransaction(async (tx) => {
     if ((await tx.get(ticketRef)).exists) return 'duplicate';
     const e = (await tx.get(evRef)).data();
+    const waitRef = uid ? evRef.collection('waitlist').doc(uid) : null;
+    const waiting = waitRef ? (await tx.get(waitRef)).exists : false;
     if (!e || e.status !== 'approved') return 'unavailable';
     const items = [...(e.items ?? [])] as { id: string; name: string; qty: number; sold: number }[];
     for (const [itemId, qty] of lines) {
@@ -217,11 +223,17 @@ export async function fulfilOrder(pi: { id: string; amount: number; metadata: Re
       if (!it || it.qty - it.sold < qty) return 'oversold';
     }
     for (const [itemId, qty] of lines) { const it = items.find((i) => i.id === itemId)!; it.sold += qty; }
-    tx.update(evRef, { items });
+    // The window was open at checkout; if it filled while the card was processing we still honour the paid order.
+    const slots = [...(e.pickupSlots ?? [])] as Slot[];
+    const slot = pi.metadata.slotId ? slots.find((s) => s.id === pi.metadata.slotId) : undefined;
+    if (slot) slot.taken += 1;
+    tx.update(evRef, { items, ...(slot ? { pickupSlots: slots } : {}) });
+    if (waitRef && waiting) { tx.delete(waitRef); tx.update(evRef, { waitlistCount: FieldValue.increment(-1) }); }
     tx.set(ticketRef, {
       eventId, hostId, userId: uid, kind: 'paid', code: ticketCode(), paymentIntentId: pi.id,
       lines: lines.map(([itemId, qty, unitCents]) => ({ itemId, name: items.find((i) => i.id === itemId)?.name ?? 'Item', qty, unitPrice: unitCents / 100 })),
       subtotal: Number(pi.metadata.subtotalCents) / 100, fee: Number(pi.metadata.feeCents) / 100, total: pi.amount / 100,
+      slotId: slot?.id ?? null, slotStart: slot?.start ?? null,
       createdAt: nowIso(), checkedInAt: null, refundedAt: null,
     });
     return { title: e.title as string, count: lines.reduce((a, l) => a + l[1], 0) };

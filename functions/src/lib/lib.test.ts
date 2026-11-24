@@ -63,3 +63,41 @@ describe('ticketCode', () => {
     for (const c of [...codes].slice(0, 50)) expect(c).toMatch(/^CK-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
   });
 });
+
+describe('pickup slots', () => {
+  const S = Date.parse('2026-12-05T17:00:00Z');
+  const E = S + 4 * 3600000;
+  const at = (h: number) => new Date(S + h * 3600000).toISOString();
+  it('keeps booked counts from the server copy, never the client', async () => {
+    const { mergeSlots } = await import('./slots');
+    const out = mergeSlots([{ id: 'a', start: at(0), capacity: 10 }, { id: 'b', start: at(1), capacity: 10 }], [{ id: 'a', start: at(0), capacity: 10, taken: 7 }], S, E);
+    expect(out.map((s) => s.taken)).toEqual([7, 0]);
+  });
+  it('rejects windows outside the event, duplicates, shrinking below booked and removing booked windows', async () => {
+    const { mergeSlots } = await import('./slots');
+    expect(() => mergeSlots([{ id: 'a', start: at(5), capacity: 5 }], [], S, E)).toThrow('slot-outside-event');
+    expect(() => mergeSlots([{ id: 'a', start: at(0), capacity: 5 }, { id: 'b', start: at(0), capacity: 5 }], [], S, E)).toThrow('slot-duplicate');
+    expect(() => mergeSlots([{ id: 'a', start: at(0), capacity: 2 }], [{ id: 'a', start: at(0), capacity: 5, taken: 3 }], S, E)).toThrow('slot-below-booked');
+    expect(() => mergeSlots([], [{ id: 'a', start: at(0), capacity: 5, taken: 1 }], S, E)).toThrow('slot-booked-removed');
+  });
+  it('requires an open slot when the event has any, and refuses full ones', async () => {
+    const { slotOpen } = await import('./slots');
+    const slots = [{ id: 'a', start: at(0), capacity: 2, taken: 2 }, { id: 'b', start: at(1), capacity: 2, taken: 0 }];
+    expect(slotOpen(slots, 'b')).toBe(true);
+    expect(slotOpen(slots, 'a')).toBe(false);
+    expect(slotOpen(slots, undefined)).toBe(false);
+    expect(slotOpen([], undefined)).toBe(true);
+    expect(slotOpen(undefined, 'x')).toBe(false);
+  });
+});
+
+describe('diet labels', () => {
+  it('only known labels are accepted on menu items', async () => {
+    const { saleItem } = await import('./validate');
+    const base = { id: 'i1', name: 'Plate', kind: 'plate', price: 10, qty: 5 };
+    expect(saleItem.safeParse({ ...base, tags: ['vegan', 'halal'], allergens: 'Peanuts <b>x</b>' }).success).toBe(true);
+    expect(saleItem.safeParse({ ...base, tags: ['keto-ish'] }).success).toBe(false);
+    const r = saleItem.parse({ ...base, allergens: 'Peanuts <script>x</script>' });
+    expect(r.allergens).toBe('Peanuts x');
+  });
+});

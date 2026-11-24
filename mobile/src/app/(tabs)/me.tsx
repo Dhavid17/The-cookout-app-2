@@ -44,6 +44,8 @@ export default function Me() {
           {me.role !== 'guest' && <><ListRow icon="ticket-outline" title="My Tickets" sub="Plates, tickets and QR codes" onPress={() => router.push('/my-tickets')} /><Divider /></>}
           <ListRow icon="bookmark-outline" title="Saved" sub="Events you bookmarked" onPress={() => router.push('/saved')} />
           <Divider />
+          <ListRow icon="heart-outline" title="Following" sub={`${me.following?.length ?? 0} host${me.following?.length === 1 ? '' : 's'} you follow`} onPress={() => router.push('/following')} />
+          <Divider />
           <ListRow icon="notifications-outline" title="Notifications" onPress={() => router.push('/notifications')} />
           <Divider />
           <ListRow icon="bus-outline" title="Trucks near you" sub="Food trucks serving right now" onPress={() => router.push('/trucks')} />

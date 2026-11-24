@@ -14,6 +14,8 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { palette } from '@/theme/tokens';
 import { fullDate, money, platesLeft, relTime, timeRange, ago } from '@/lib/format';
 import { directionsUrl } from '@/services/location';
+import { addToCalendar } from '@/services/calendar';
+import { DietChips, FollowButton, PromoVideo, SlotPicker } from '@/components/Extras';
 
 export default function EventPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -59,6 +61,11 @@ export default function EventPage() {
   const attended = myTickets.length > 0;
   const truckLive = e.category === 'Food Truck' && e.truck?.live;
 
+  const toCalendar = async () => {
+    const r = await addToCalendar({ title: e.title, start: e.start, end: e.end, location: gated ? undefined : `${e.venue.name}, ${e.venue.address}`, notes: `${host.groupName ?? host.name} on The Cookout App` });
+    if (r === 'saved') tap('success');
+  };
+
   const share = () => Share.share({ message: `${e.title} — ${fullDate(e.start)}, ${timeRange(e.start, e.end)} at ${e.venue.name}. Find it on The Cookout App: https://the-cookout-92ffe.web.app/e/${e.id}` });
 
   const cta = (() => {
@@ -76,7 +83,10 @@ export default function EventPage() {
     if (e.isFree || e.items.length === 0) {
       return <Button title={going ? 'You’re going ✓  ·  Cancel RSVP' : 'RSVP — it’s free'} kind={going ? 'secondary' : 'primary'} onPress={() => { tap(going ? 'light' : 'success'); useApp.getState().toggleRsvp(e.id); }} />;
     }
-    if (left === 0) return <Button title="Sold out" kind="secondary" disabled />;
+    if (left === 0) {
+      const waiting = !!e.waitlist?.includes(me.id);
+      return <Button title={waiting ? 'On the waitlist ✓  ·  Leave' : 'Sold out — notify me if more drop'} kind={waiting ? 'secondary' : 'ink'} icon={waiting ? undefined : 'notifications-outline'} onPress={() => { tap(waiting ? 'light' : 'success'); useApp.getState().toggleWaitlist(e.id); }} />;
+    }
     return <Button title={attended ? 'Get more plates' : 'Get plates & tickets'} icon="restaurant-outline" onPress={() => router.push(`/checkout/${e.id}`)} />;
   })();
 
@@ -116,8 +126,13 @@ export default function EventPage() {
               <Txt v="h3">{host.groupName ?? host.name}</Txt>
               {reviews.length > 0 && <Row gap={6}><Stars value={avg} size={12} /><Txt v="small" muted>{avg.toFixed(1)} · {reviews.length} reviews</Txt></Row>}
             </View>
-            {!isOwner && <Button small kind="secondary" title="Message" icon="chatbubble-outline" onPress={() => router.push(`/chat/${useApp.getState().openThread(host.id)}`)} />}
+            {!isOwner && <FollowButton hostId={host.id} />}
           </PressableScale>
+          {!isOwner && (
+            <Button small kind="secondary" title={`Message ${host.groupName ?? host.name}`} icon="chatbubble-outline" onPress={() => router.push(`/chat/${useApp.getState().openThread(host.id)}`)} />
+          )}
+
+          {!!e.videoUri && <PromoVideo uri={e.videoUri} />}
 
           <Divider />
 
@@ -140,7 +155,7 @@ export default function EventPage() {
               />
               <Row gap={10}>
                 <Button style={{ flex: 1 }} small kind="ink" title="Directions" icon="navigate-outline" onPress={() => { const p = truckLive ? e.truck! : e.venue; Linking.openURL(directionsUrl(p.lat, p.lng, e.venue.name)); }} />
-                <Button style={{ flex: 1 }} small kind="secondary" title="Share" icon="share-outline" onPress={share} />
+                <Button style={{ flex: 1 }} small kind="secondary" title="Calendar" icon="calendar-outline" onPress={toCalendar} />
               </Row>
             </View>
           )}
@@ -166,11 +181,20 @@ export default function EventPage() {
                         </View>
                         <Txt v="small" muted>{Math.max(0, it.qty - it.sold)} of {it.qty} left</Txt>
                       </Row>
+                      <DietChips item={it} />
                     </View>
                   );
                 })}
               </Card>
               <Txt v="small" muted>A $2.50 service fee per plate or ticket is added at checkout.</Txt>
+            </View>
+          )}
+
+          {!!e.pickupSlots?.length && !ended && (
+            <View style={{ gap: 10 }}>
+              <Txt v="h2">Pickup times</Txt>
+              <Txt muted>Pick a window at checkout and skip the line — your plate is packed when you arrive.</Txt>
+              <SlotPicker slots={e.pickupSlots} />
             </View>
           )}
 

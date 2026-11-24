@@ -87,6 +87,11 @@ service cloud.firestore {
           || get(/databases/$(database)/documents/requests/$(eventId + '_' + request.auth.uid)).data.status == 'accepted');
         allow write: if false;
       }
+
+      // "Notify me" list for sold-out events. Who is waiting stays private; toggleWaitlist / restockItem manage it.
+      match /waitlist/{uid} {
+        allow read, write: if false;
+      }
     }
 
     // ---------- tickets (plates, tickets, RSVPs) ----------

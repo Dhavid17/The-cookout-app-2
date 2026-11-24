@@ -11,6 +11,16 @@ firestore.rules · storage.rules · firebase.json (hosting + security headers)
 docs/SECURITY_AUDIT.md
 ```
 
+## What's in it
+
+**Guests** — Discover feed with featured flyers and a map, search with filters (happening now, this weekend, free, under $15, nearby, hosts I follow, and diet labels: vegan, vegetarian, halal, gluten-free, dairy-free, nut-free), event pages with menus, allergen notes, promo video and live food-truck location, plate and ticket checkout (Stripe, Apple Pay, Google Pay) with **pickup time windows**, free RSVPs, ask-to-come for private events, QR tickets, **add to calendar**, **sold-out waitlist** (notified when the host adds more), **follow hosts** (notified when they post a new flyer), saved events, messages, reviews, volunteer shifts, reports and blocking.
+
+**Hosts** — guided host setup, 30-day free Platinum trial and plans, step-by-step event builder (flyer designer, cover photo, 30-second promo video, diet labels and allergens per item, pickup windows), admin review, guest list and QR door scanning, **prep schedule** (what to pack for each pickup window), **insights** (sell-through, average order, best seller, busiest pickup, saves, followers), **add more** stock in one tap, join requests, volunteer roles, live truck location, boosts, payouts.
+
+**Admins** — event review (approve, ask for changes, reject), review moderation, reports, user roles and suspension, all behind the admin claim plus two-step sign-in.
+
+Push notifications cover approvals, orders, messages, requests, event changes and cancellations, waitlist restocks, new flyers from followed hosts, and reminders 24 h and 2 h before every event you hold a ticket for.
+
 ## Run
 
 ```bash

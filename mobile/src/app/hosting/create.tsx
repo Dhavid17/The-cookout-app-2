@@ -12,10 +12,22 @@ import { MapBlock } from '@/components/MapBlock';
 import { useApp, useMe, planAllows } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
 import { flyerPalettes, fonts, palette, type FlyerMotif } from '@/theme/tokens';
-import { CATEGORIES, type Category, type CookoutEvent, type SaleItem } from '@/data/types';
+import { CATEGORIES, DIET_LABEL, DIET_TAGS, type Category, type CookoutEvent, type PickupSlot, type SaleItem } from '@/data/types';
+import { PromoVideo } from '@/components/Extras';
 import { currentPosition } from '@/services/location';
 import { DEFAULT_CENTER } from '@/data/seed';
-import { uid } from '@/lib/format';
+import { clock, uid } from '@/lib/format';
+
+/** Build pickup windows across the event, keeping orders already booked into a window that still exists. */
+function buildSlots(start: Date, end: Date, everyMin: number, capacity: number, prev: PickupSlot[] = []): PickupSlot[] {
+  const out: PickupSlot[] = [];
+  for (let t = start.getTime(); t < end.getTime() && out.length < 48; t += everyMin * 60000) {
+    const iso = new Date(t).toISOString();
+    const old = prev.find((p) => p.start === iso);
+    out.push({ id: old?.id ?? uid('s'), start: iso, capacity: Math.max(capacity, old?.taken ?? 0), taken: old?.taken ?? 0 });
+  }
+  return out;
+}
 
 const STEPS = ['Basics', 'Date & time', 'Venue', 'Look', 'Plates & tickets', 'Review'];
 const HOURS = Array.from({ length: 31 }, (_, i) => 7 * 60 + i * 30); // 7:00 → 22:00
@@ -52,6 +64,13 @@ export default function CreateEvent() {
   const [items, setItems] = useState<SaleItem[]>(existing?.items.length ? existing.items : [{ id: uid('i'), name: 'Plate', kind: 'plate', price: 15, qty: 50, sold: 0 }]);
   const [donations, setDonations] = useState(existing?.donations ?? false);
   const [isPrivate, setPrivate] = useState(existing?.isPrivate ?? false);
+  const [videoUri, setVideo] = useState(existing?.videoUri);
+  const [useSlots, setUseSlots] = useState(!!existing?.pickupSlots?.length);
+  const [slotEvery, setSlotEvery] = useState(() => {
+    const s = existing?.pickupSlots;
+    return s && s.length > 1 ? Math.round((+new Date(s[1].start) - +new Date(s[0].start)) / 60000) : 60;
+  });
+  const [slotCap, setSlotCap] = useState(String(existing?.pickupSlots?.[0]?.capacity ?? 20));
 
   const start = setMinutes(setHours(new Date(`${date}T00:00:00`), Math.floor(startMin / 60)), startMin % 60);
   const end = new Date(start.getTime() + duration * 3600000);
@@ -59,8 +78,10 @@ export default function CreateEvent() {
   const draft: CookoutEvent = useMemo(() => ({
     id: existing?.id ?? 'preview', hostId: me.id, title: title || 'Your event name', tagline, category, description, start: start.toISOString(), end: end.toISOString(),
     venue: { name: venueName, address, lat: pin.lat, lng: pin.lng }, capacity: Number(capacity) || 0, items: isFree ? [] : items, isFree, isPrivate, donations: donations && canSell,
-    status: existing?.status ?? 'draft', flyer: { palette: pal, motif }, coverUri, volunteerRoles: existing?.volunteerRoles ?? [], rsvps: existing?.rsvps ?? [], createdAt: '', updatedAt: '',
-  }), [existing, me.id, title, tagline, category, description, start, end, venueName, address, pin, capacity, isFree, items, isPrivate, donations, canSell, pal, motif, coverUri]);
+    status: existing?.status ?? 'draft', flyer: { palette: pal, motif }, coverUri, videoUri, volunteerRoles: existing?.volunteerRoles ?? [], rsvps: existing?.rsvps ?? [], createdAt: '', updatedAt: '',
+    pickupSlots: !isFree && useSlots ? buildSlots(start, end, slotEvery, Number(slotCap) || 1, existing?.pickupSlots) : [],
+    waitlist: existing?.waitlist,
+  }), [existing, me.id, title, tagline, category, description, start, end, venueName, address, pin, capacity, isFree, items, isPrivate, donations, canSell, pal, motif, coverUri, videoUri, useSlots, slotEvery, slotCap]);
 
   const blockedByLimit = !existing && me.plan === 'free' && myActive >= 5;
 
@@ -92,6 +113,16 @@ export default function CreateEvent() {
   const pickCover = async () => {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [3, 4], quality: 0.8 });
     if (!r.canceled) setCover(r.assets[0].uri);
+  };
+
+  const pickVideo = async () => {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], allowsEditing: true, videoMaxDuration: 30, quality: 0.7 });
+    if (r.canceled) return;
+    const a = r.assets[0];
+    // Keep uploads small and short: storage rules also cap videos at 50 MB.
+    if ((a.duration ?? 0) > 31000) { setErrs({ video: 'Keep the clip to 30 seconds or less.' }); return; }
+    if ((a.fileSize ?? 0) > 50 * 1024 * 1024) { setErrs({ video: 'That clip is over 50 MB. Trim it and try again.' }); return; }
+    setErrs({}); setVideo(a.uri);
   };
 
   if (blockedByLimit) {
@@ -190,6 +221,18 @@ export default function CreateEvent() {
                   {coverUri && <Button small kind="ghost" icon="trash-outline" title="Remove" onPress={() => setCover(undefined)} />}
                 </Row>
                 <Txt v="small" muted>Tip: a real photo of your plates gets more saves.</Txt>
+                {videoUri ? (
+                  <View style={{ gap: 8 }}>
+                    <PromoVideo uri={videoUri} height={180} />
+                    <Row gap={10}>
+                      <Button style={{ flex: 1 }} small kind="secondary" icon="videocam-outline" title="Change video" onPress={pickVideo} />
+                      <Button small kind="ghost" icon="trash-outline" title="Remove" onPress={() => setVideo(undefined)} />
+                    </Row>
+                  </View>
+                ) : (
+                  <Button small kind="secondary" icon="videocam-outline" title="Add a 30-second video (optional)" onPress={pickVideo} />
+                )}
+                {!!errs.video && <Txt color={c.danger}>{errs.video}</Txt>}
                 <Txt v="label" muted>Colors</Txt>
                 <Row gap={10} style={{ flexWrap: 'wrap' }}>
                   {flyerPalettes.map((p, i) => (
@@ -233,6 +276,14 @@ export default function CreateEvent() {
                                 <View style={{ flex: 1 }}><Field label="Price ($)" value={it.price ? String(it.price) : ''} keyboardType="decimal-pad" onChangeText={(t) => setItems(items.map((x) => (x.id === it.id ? { ...x, price: Number(t.replace(/[^\d.]/g, '')) || 0 } : x)))} /></View>
                                 <View style={{ flex: 1 }}><Field label="How many" value={it.qty ? String(it.qty) : ''} keyboardType="number-pad" onChangeText={(t) => setItems(items.map((x) => (x.id === it.id ? { ...x, qty: Math.max(it.sold, Number(t.replace(/\D/g, '')) || 0) } : x)))} /></View>
                               </Row>
+                              <Txt v="label" muted>Diet labels</Txt>
+                              <Row gap={6} style={{ flexWrap: 'wrap' }}>
+                                {DIET_TAGS.map((d) => {
+                                  const on = !!it.tags?.includes(d);
+                                  return <Chip key={d} label={DIET_LABEL[d]} active={on} onPress={() => setItems(items.map((x) => (x.id === it.id ? { ...x, tags: on ? (x.tags ?? []).filter((t) => t !== d) : [...(x.tags ?? []), d] } : x)))} />;
+                                })}
+                              </Row>
+                              <Field value={it.allergens ?? ''} onChangeText={(t) => setItems(items.map((x) => (x.id === it.id ? { ...x, allergens: t } : x)))} placeholder="Allergens, e.g. peanuts, shellfish, milk (optional)" maxLength={80} />
                               {it.sold > 0 && <Pill tone="soft" label={`${it.sold} already sold`} />}
                               {k === 0 && <Txt v="small" muted>Guests pay a $2.50 service fee on top. You keep your full price.</Txt>}
                             </Card>
@@ -241,6 +292,19 @@ export default function CreateEvent() {
                         <Button kind="ghost" icon="add" title="Add another item" onPress={() => setItems([...items, { id: uid('i'), name: '', kind: 'plate', price: 10, qty: 30, sold: 0 }])} />
                         {!!errs.items && <Txt color={c.danger}>{errs.items}</Txt>}
                       </View>
+                    )}
+                    {!isFree && (
+                      <>
+                        <ToggleRow icon="time-outline" title="Pickup time slots" sub="Guests pick a window at checkout, so plates are ready and lines stay short" value={useSlots} onChange={setUseSlots} />
+                        {useSlots && (
+                          <Card tone="alt" style={{ gap: 10 }}>
+                            <Txt v="label" muted>A new window every</Txt>
+                            <Row gap={8}>{[30, 60].map((m) => <Chip key={m} label={m === 30 ? '30 minutes' : '1 hour'} active={slotEvery === m} onPress={() => setSlotEvery(m)} />)}</Row>
+                            <Field label="Orders per window" value={slotCap} onChangeText={(t) => setSlotCap(t.replace(/\D/g, '').slice(0, 4))} keyboardType="number-pad" />
+                            <Txt v="small" muted>{draft.pickupSlots?.length ?? 0} windows from {clock(start.toISOString())} to {clock(end.toISOString())}.</Txt>
+                          </Card>
+                        )}
+                      </>
                     )}
                     <ToggleRow icon="heart-outline" title="Take donations" sub="Guests can add a gift at checkout" value={donations} onChange={setDonations} />
                   </>
@@ -257,6 +321,8 @@ export default function CreateEvent() {
                   <Summary label="When" value={`${format(start, 'EEE, MMM d · h:mm a')} – ${format(end, 'h:mm a')}`} onEdit={() => setStep(1)} />
                   <Summary label="Where" value={`${venueName}${isPrivate ? ' (private)' : ''}\n${address}`} onEdit={() => setStep(2)} />
                   <Summary label="Plates & tickets" value={isFree ? 'Free · RSVP' : items.map((i) => `${i.name} — $${i.price} × ${i.qty}`).join('\n')} onEdit={() => setStep(4)} />
+                  {!!draft.pickupSlots?.length && <Summary label="Pickup" value={`${draft.pickupSlots.length} windows · ${slotCap} orders each`} onEdit={() => setStep(4)} />}
+                  {!!videoUri && <Summary label="Video" value="Promo clip added" onEdit={() => setStep(3)} />}
                 </Card>
                 <Card tone="alt" style={{ flexDirection: 'row', gap: 10 }}>
                   <Ionicons name="shield-checkmark-outline" size={20} color={c.success} />

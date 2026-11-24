@@ -12,7 +12,9 @@ import { palette } from '@/theme/tokens';
 import { money2, SERVICE_FEE, fullDate, clock } from '@/lib/format';
 import { usePay } from '@/services/payments';
 import { localAlert } from '@/services/notifications';
-import type { Ticket } from '@/data/types';
+import { addToCalendar } from '@/services/calendar';
+import { DietChips, SlotPicker } from '@/components/Extras';
+import type { CookoutEvent, Ticket } from '@/data/types';
 
 export default function Checkout() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -25,7 +27,9 @@ export default function Checkout() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [done, setDone] = useState<Ticket | null>(null);
+  const [slot, setSlot] = useState<string | undefined>(() => e?.pickupSlots?.find((s) => s.taken < s.capacity)?.id);
   if (!e) return null;
+  const hasSlots = !!e.pickupSlots?.some((s) => s.taken < s.capacity);
 
   const count = Object.values(qty).reduce((a, b) => a + b, 0);
   const subtotal = e.items.reduce((a, i) => a + (qty[i.id] ?? 0) * i.price, 0) + donation;
@@ -34,14 +38,16 @@ export default function Checkout() {
 
   const submit = async () => {
     setBusy(true); setErr('');
-    const r = await pay({ amount: total, label: e.title, metadata: { eventId: e.id } });
+    if (hasSlots && !slot) { setErr('Pick a pickup time first.'); setBusy(false); return; }
+    const r = await pay({ amount: total, label: e.title, metadata: { eventId: e.id, ...(slot ? { slotId: slot } : {}) } });
     setBusy(false);
     if (!r.ok) { if (!r.cancelled) setErr(r.error); return; }
-    const t = useApp.getState().purchase(e.id, Object.entries(qty).map(([itemId, q]) => ({ itemId, qty: q })), donation);
+    const t = useApp.getState().purchase(e.id, Object.entries(qty).map(([itemId, q]) => ({ itemId, qty: q })), donation, hasSlots ? slot : undefined);
+    if (!t) { setErr('That pickup time just filled up. Pick another one.'); return; }
     if (t) { tap('success'); setDone(t); localAlert('You’re all set 🔥', `${count} item${count > 1 ? 's' : ''} for ${e.title}. Show your QR at the door.`, `/ticket/${t.id}`); }
   };
 
-  if (done) return <Success ticket={done} />;
+  if (done) return <Success ticket={done} event={e} />;
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -63,6 +69,7 @@ export default function Checkout() {
               <View style={{ flex: 1 }}>
                 <Txt v="h3">{it.name}</Txt>
                 <Txt v="small" muted>{money2(it.price)} · {left === 0 ? 'Sold out' : `${left} left`}</Txt>
+                <View style={{ marginTop: 6 }}><DietChips item={it} small /></View>
               </View>
               <Row gap={4} style={{ backgroundColor: c.surfaceAlt, borderRadius: 999, padding: 4 }}>
                 <Stepper icon="remove" onPress={() => set(q - 1)} disabled={q === 0} label={`Fewer ${it.name}`} />
@@ -72,6 +79,14 @@ export default function Checkout() {
             </Card>
           );
         })}
+
+        {!!e.pickupSlots?.length && (
+          <Card style={{ gap: 10 }}>
+            <Row gap={8}><Ionicons name="time-outline" size={18} color={c.accent} /><Txt v="h3">Pickup time</Txt></Row>
+            <Txt v="small" muted>Your order is packed and waiting for you in this window.</Txt>
+            <SlotPicker slots={e.pickupSlots} value={slot} onChange={setSlot} />
+          </Card>
+        )}
 
         {e.donations && (
           <Card style={{ gap: 10 }}>
@@ -115,8 +130,10 @@ function Line({ label, value, bold }: { label: string; value: string; bold?: boo
   return <Row style={{ justifyContent: 'space-between' }}><Txt v={bold ? 'h3' : 'body'} muted={!bold}>{label}</Txt><Txt v={bold ? 'h2' : 'bodyStrong'}>{value}</Txt></Row>;
 }
 
-function Success({ ticket }: { ticket: Ticket }) {
+function Success({ ticket, event }: { ticket: Ticket; event: CookoutEvent }) {
   const insets = useSafeAreaInsets();
+  const start = ticket.slotStart ?? event.start;
+  const end = ticket.slotStart ? new Date(new Date(ticket.slotStart).getTime() + 3600000).toISOString() : event.end;
   const a = useAnimatedStyle(() => ({ transform: [{ rotate: withSequence(withSpring('-12deg'), withSpring('6deg'), withSpring('0deg')) }] }));
   return (
     <View style={{ flex: 1, backgroundColor: palette.collard }}>
@@ -127,11 +144,14 @@ function Success({ ticket }: { ticket: Ticket }) {
         </Animated.View>
         <Animated.View entering={FadeIn.delay(300)} style={{ alignItems: 'center', gap: 8 }}>
           <Txt v="hero" color={palette.cream} center>Plate{'\n'}secured.</Txt>
-          <Txt color={palette.cream} center style={{ opacity: 0.9 }}>Your QR code is in Tickets. Show it at the door and they’ll check you in.</Txt>
+          <Txt color={palette.cream} center style={{ opacity: 0.9 }}>
+            {ticket.slotStart ? `Pick up at ${clock(ticket.slotStart)}. ` : ''}Your QR code is in Tickets. Show it at the door and they’ll check you in.
+          </Txt>
         </Animated.View>
       </View>
       <View style={{ padding: 24, paddingBottom: insets.bottom + 20, gap: 10 }}>
         <Button kind="ink" title="View my ticket" icon="qr-code-outline" onPress={() => router.replace(`/ticket/${ticket.id}`)} />
+        <Button kind="secondary" title="Add to calendar" icon="calendar-outline" onPress={() => addToCalendar({ title: ticket.slotStart ? `Pick up: ${event.title}` : event.title, start, end, location: `${event.venue.name}, ${event.venue.address}`, notes: `Order ${ticket.code}` })} />
         <Button kind="ghost" title="Done" onPress={() => router.back()} style={{ borderColor: 'rgba(255,249,240,0.4)' }} />
       </View>
     </View>

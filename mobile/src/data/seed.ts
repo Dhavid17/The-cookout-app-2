@@ -14,7 +14,7 @@ const notif = { messages: true, eventChanges: true, nearby: true, requests: true
 const DEMO_PW = LIVE ? undefined : 'cookout';
 
 export const seedUsers: User[] = [
-  { id: 'u_guest', name: 'Jordan Ellis', email: 'guest@cookout.app', password: DEMO_PW, role: 'guest', interests: ['Food', 'Music', 'Food trucks'], area: 'West End, Atlanta', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], joinedAt: ago(40) },
+  { id: 'u_guest', name: 'Jordan Ellis', email: 'guest@cookout.app', password: DEMO_PW, role: 'guest', interests: ['Food', 'Music', 'Food trucks'], area: 'West End, Atlanta', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], following: ['u_dee', 'u_smoke'], joinedAt: ago(40) },
   { id: 'u_dee', name: "Mama Dee's Kitchen", email: 'host@cookout.app', password: DEMO_PW, bio: 'Soul food plates out of my backyard since 2011. Oxtails on Saturdays, fish on Fridays.', role: 'host', interests: ['Food', 'Family'], area: 'Southwest Atlanta', notif, plan: 'gold', hostType: 'individual', stripeConnected: true, blocked: [], joinedAt: ago(300) },
   { id: 'u_zion', name: 'Greater Mt. Zion Church', email: 'zion@cookout.app', password: DEMO_PW, bio: 'Fish fries, fellowship and fundraisers for our youth choir.', role: 'host', interests: ['Church', 'Fundraisers'], area: 'Vine City', notif, plan: 'platinum', hostType: 'group', groupName: 'Greater Mt. Zion', stripeConnected: true, blocked: [], joinedAt: ago(200) },
   { id: 'u_smoke', name: 'Smoke Signal BBQ', email: 'smoke@cookout.app', password: DEMO_PW, bio: 'Texas-style brisket on wheels. Follow the smoke.', role: 'host', interests: ['Food trucks'], area: 'Old Fourth Ward', notif, plan: 'gold', hostType: 'commercial', stripeConnected: true, blocked: [], joinedAt: ago(150) },
@@ -38,11 +38,18 @@ export const seedEvents: CookoutEvent[] = [
     venue: { name: "Mama Dee's backyard", address: '1184 Cascade Ave SW, Atlanta, GA', lat: 33.7316, lng: -84.4372 },
     description: 'Slow-braised oxtails over rice and peas, cabbage, cornbread and a slice of pound cake. Pick-up or eat under the tent. Bring your own chair if you plan to stay a while.',
     items: [
-      { id: 'i1', name: 'Oxtail plate', description: 'Oxtails, rice & peas, cabbage, cornbread', kind: 'plate', price: 22, qty: 80, sold: 51 },
-      { id: 'i2', name: 'Half plate', description: 'Smaller portion, same sides', kind: 'plate', price: 14, qty: 40, sold: 18 },
-      { id: 'i3', name: 'Pound cake slice', kind: 'plate', price: 5, qty: 60, sold: 22 },
+      { id: 'i1', name: 'Oxtail plate', description: 'Oxtails, rice & peas, cabbage, cornbread', kind: 'plate', price: 22, qty: 80, sold: 51, tags: ['gluten-free', 'dairy-free'] },
+      { id: 'i2', name: 'Half plate', description: 'Smaller portion, same sides', kind: 'plate', price: 14, qty: 40, sold: 18, tags: ['gluten-free', 'dairy-free'] },
+      { id: 'i3', name: 'Pound cake slice', kind: 'plate', price: 5, qty: 60, sold: 22, tags: ['vegetarian'], allergens: 'Eggs, milk, wheat' },
     ],
     isFree: false, flyer: { palette: 0, motif: 'sun' },
+    pickupSlots: [
+      { id: 's1', start: at(sat, 12), capacity: 25, taken: 21 },
+      { id: 's2', start: at(sat, 13), capacity: 25, taken: 17 },
+      { id: 's3', start: at(sat, 14), capacity: 25, taken: 9 },
+      { id: 's4', start: at(sat, 15), capacity: 25, taken: 3 },
+      { id: 's5', start: at(sat, 16), capacity: 25, taken: 0 },
+    ],
   },
   {
     ...base, id: 'e_fishfry', hostId: 'u_zion', title: 'Friday Fish Fry', tagline: 'Youth choir fundraiser', category: 'Fundraiser',
@@ -50,8 +57,8 @@ export const seedEvents: CookoutEvent[] = [
     venue: { name: 'Greater Mt. Zion fellowship hall', address: '512 Joseph E. Boone Blvd, Atlanta, GA', lat: 33.7601, lng: -84.4129 },
     description: 'Whiting and catfish, spaghetti, coleslaw and white bread. Every plate sends a kid from the youth choir to the state competition.',
     items: [
-      { id: 'i1', name: 'Whiting plate', kind: 'plate', price: 15, qty: 150, sold: 87 },
-      { id: 'i2', name: 'Catfish plate', kind: 'plate', price: 18, qty: 100, sold: 64 },
+      { id: 'i1', name: 'Whiting plate', kind: 'plate', price: 15, qty: 150, sold: 87, tags: ['dairy-free'], allergens: 'Fish, wheat' },
+      { id: 'i2', name: 'Catfish plate', kind: 'plate', price: 18, qty: 100, sold: 64, tags: ['dairy-free'], allergens: 'Fish, wheat' },
     ],
     isFree: false, donations: true, flyer: { palette: 4, motif: 'wave' },
     volunteerRoles: [
@@ -66,8 +73,8 @@ export const seedEvents: CookoutEvent[] = [
     venue: { name: 'Beltline Eastside Trail', address: 'Irwin St NE & Beltline, Atlanta, GA', lat: 33.7586, lng: -84.3640 },
     description: '14-hour post oak brisket, burnt ends, mac and cheese and banana pudding. We post our exact spot on the live map.',
     items: [
-      { id: 'i1', name: 'Brisket plate', kind: 'plate', price: 19, qty: 120, sold: 77 },
-      { id: 'i2', name: 'Burnt ends cup', kind: 'plate', price: 12, qty: 60, sold: 41 },
+      { id: 'i1', name: 'Brisket plate', kind: 'plate', price: 19, qty: 120, sold: 77, tags: ['gluten-free'], allergens: 'Milk (mac and cheese)' },
+      { id: 'i2', name: 'Burnt ends cup', kind: 'plate', price: 12, qty: 60, sold: 41, tags: ['gluten-free', 'dairy-free', 'spicy'] },
     ],
     isFree: false, flyer: { palette: 3, motif: 'flame' },
     truck: { live: true, mode: 'gps', lat: 33.7591, lng: -84.3634, updatedAt: new Date().toISOString() },
@@ -77,7 +84,7 @@ export const seedEvents: CookoutEvent[] = [
     start: at(addDays(now, 3), 17), end: at(addDays(now, 3), 21),
     venue: { name: 'Pittsburgh Yards', address: '352 University Ave SW, Atlanta, GA', lat: 33.7287, lng: -84.4008 },
     description: 'Smoked brisket tacos, elote and horchata. Three tacos for $12.',
-    items: [{ id: 'i1', name: '3 brisket tacos', kind: 'plate', price: 12, qty: 200, sold: 9 }],
+    items: [{ id: 'i1', name: '3 brisket tacos', kind: 'plate', price: 12, qty: 200, sold: 9, tags: ['dairy-free', 'spicy'] }, { id: 'i2', name: 'Elote & horchata', kind: 'plate', price: 8, qty: 80, sold: 4, tags: ['vegetarian', 'gluten-free'], allergens: 'Milk' }],
     isFree: false, flyer: { palette: 1, motif: 'checker' },
     truck: { live: false, mode: 'pin', lat: 33.7287, lng: -84.4008, updatedAt: ago(1) },
   },
@@ -101,7 +108,8 @@ export const seedEvents: CookoutEvent[] = [
     venue: { name: 'Private home (shared on approval)', address: 'Cascade Heights, Atlanta, GA', lat: 33.7212, lng: -84.4519 },
     description: 'A family-style, four-course supper with neighbors you have not met yet. Ask to come — Mama Dee picks the table.',
     capacity: 12,
-    items: [{ id: 'i1', name: 'Seat at the table', kind: 'ticket', price: 45, qty: 12, sold: 7 }],
+    items: [{ id: 'i1', name: 'Seat at the table', kind: 'ticket', price: 45, qty: 12, sold: 12 }],
+    waitlist: ['u_tasha'],
     isFree: false, isPrivate: true, flyer: { palette: 6, motif: 'sun' },
   },
   {
@@ -111,7 +119,7 @@ export const seedEvents: CookoutEvent[] = [
     description: 'Live quartet, jerk chicken from the drum smoker and lemonade by the gallon.',
     items: [
       { id: 'i1', name: 'Lawn ticket', kind: 'ticket', price: 10, qty: 200, sold: 23 },
-      { id: 'i2', name: 'Jerk chicken plate', kind: 'plate', price: 16, qty: 150, sold: 12 },
+      { id: 'i2', name: 'Jerk chicken plate', kind: 'plate', price: 16, qty: 150, sold: 12, tags: ['halal', 'dairy-free', 'spicy'] },
     ],
     isFree: false, flyer: { palette: 2, motif: 'wave' },
   },

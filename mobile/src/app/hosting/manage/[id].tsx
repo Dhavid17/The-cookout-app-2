@@ -12,7 +12,7 @@ import { isFeatured, planAllows, useApp, useEvent, useMe } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
 import { clock, fullDate, money2, relTime, revenue, sold, timeRange, ago } from '@/lib/format';
 
-type Tab = 'overview' | 'guests' | 'requests' | 'volunteers' | 'orders';
+type Tab = 'overview' | 'prep' | 'insights' | 'guests' | 'requests' | 'volunteers' | 'orders';
 
 export default function ManageEvent() {
   const { id, tab: initialTab, submitted } = useLocalSearchParams<{ id: string; tab?: Tab; submitted?: string }>();
@@ -26,6 +26,10 @@ export default function ManageEvent() {
   const [roleShift, setRoleShift] = useState('');
   const [roleSlots, setRoleSlots] = useState('3');
   const [showSubmitted, setShowSubmitted] = useState(submitted === '1');
+  const [restockId, setRestockId] = useState<string | null>(null);
+  const [restockQty, setRestockQty] = useState('20');
+  const saves = useApp((s) => Object.values(s.saved).filter((l) => l.includes(id ?? '')).length);
+  const followers = useApp((s) => s.users.filter((u) => u.following?.includes(s.meId ?? '')).length);
   const tickets = useApp((s) => s.tickets.filter((t) => t.eventId === id));
   const requests = useApp((s) => s.requests.filter((r) => r.eventId === id));
   const users = useApp((s) => s.users);
@@ -41,6 +45,8 @@ export default function ManageEvent() {
 
   const TABS: { key: Tab; label: string; badge?: number }[] = [
     { key: 'overview', label: 'Overview' },
+    ...(e.pickupSlots?.length ? [{ key: 'prep' as Tab, label: 'Prep schedule' }] : []),
+    { key: 'insights', label: 'Insights' },
     { key: 'guests', label: 'Guests' },
     ...(e.isPrivate || requests.length ? [{ key: 'requests' as Tab, label: 'Requests', badge: pendingReq.length }] : []),
     { key: 'volunteers', label: 'Volunteers' },
@@ -91,13 +97,22 @@ export default function ManageEvent() {
                 <Stat tone="accent" label={e.items.length ? 'Sales' : 'RSVPs'} value={e.items.length ? `$${revenue(e).toFixed(0)}` : String(e.rsvps.length)} sub={e.items.length ? `${sold(e)} sold` : `of ${e.capacity}`} />
                 <Stat label="Checked in" value={`${checkedIn}`} sub={`of ${tickets.length} tickets`} />
               </Row>
+              {!!e.waitlist?.length && !ended && (
+                <Card tone="alt" style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                  <Ionicons name="notifications" size={20} color={c.accent} />
+                  <Txt style={{ flex: 1 }}><Txt v="bodyStrong">{e.waitlist.length} {e.waitlist.length === 1 ? 'person is' : 'people are'} waiting.</Txt> Add more and they’re notified right away.</Txt>
+                </Card>
+              )}
               {e.items.map((it) => (
                 <Card key={it.id} style={{ gap: 8 }}>
                   <Row style={{ justifyContent: 'space-between' }}><Txt v="h3">{it.name}</Txt><Txt v="bodyStrong">{money2(it.price)}</Txt></Row>
                   <View style={{ height: 10, backgroundColor: c.surfaceAlt, borderRadius: 5, overflow: 'hidden' }}>
                     <Animated.View entering={FadeIn.delay(200)} style={{ width: `${Math.min(100, (it.sold / Math.max(1, it.qty)) * 100)}%`, height: 10, backgroundColor: c.accent, borderRadius: 5 }} />
                   </View>
-                  <Txt v="small" muted>{it.sold} of {it.qty} sold · {money2(it.sold * it.price)}</Txt>
+                  <Row style={{ justifyContent: 'space-between' }}>
+                    <Txt v="small" muted>{it.sold} of {it.qty} sold · {money2(it.sold * it.price)}</Txt>
+                    {!ended && e.status !== 'cancelled' && <Button small kind={it.sold >= it.qty ? 'primary' : 'ghost'} icon="add" title="Add more" onPress={() => { setRestockQty('20'); setRestockId(it.id); }} />}
+                  </Row>
                 </Card>
               ))}
               {e.items.length === 0 && (canLiveRsvp ? (
@@ -109,6 +124,78 @@ export default function ManageEvent() {
               {e.items.length > 0 && <Txt v="small" muted>Money from plate sales is paid out to your bank after the event{me.stripeConnected ? '.' : ' — connect your bank in Payouts.'}</Txt>}
             </>
           )}
+
+          {tab === 'prep' && !!e.pickupSlots?.length && (
+            <>
+              <Txt muted>What to have packed for each pickup window.</Txt>
+              {e.pickupSlots.map((sl) => {
+                const orders = tickets.filter((t) => t.slotId === sl.id);
+                const plates = new Map<string, number>();
+                orders.forEach((t) => t.lines.forEach((l) => plates.set(l.name, (plates.get(l.name) ?? 0) + l.qty)));
+                const pct = sl.taken / Math.max(1, sl.capacity);
+                return (
+                  <Card key={sl.id} style={{ gap: 8 }}>
+                    <Row style={{ justifyContent: 'space-between' }}>
+                      <Txt v="h3">{clock(sl.start)}</Txt>
+                      <Pill tone={pct >= 1 ? 'accent' : 'soft'} label={`${sl.taken}/${sl.capacity} orders`} />
+                    </Row>
+                    <View style={{ height: 8, backgroundColor: c.surfaceAlt, borderRadius: 4, overflow: 'hidden' }}>
+                      <View style={{ width: `${Math.min(100, pct * 100)}%`, height: 8, backgroundColor: pct >= 1 ? c.accent : c.success }} />
+                    </View>
+                    {plates.size > 0 ? (
+                      <Txt v="small">{[...plates].map(([n, q]) => `${q}× ${n}`).join('  ·  ')}</Txt>
+                    ) : <Txt v="small" muted>{sl.taken ? `${sl.taken} order${sl.taken > 1 ? 's' : ''} booked — see Orders for names.` : 'Nothing booked yet.'}</Txt>}
+                  </Card>
+                );
+              })}
+            </>
+          )}
+
+          {tab === 'insights' && (() => {
+            const paid = tickets.filter((t) => t.kind === 'paid');
+            const units = sold(e);
+            const stock = e.items.reduce((a, i) => a + i.qty, 0);
+            const top = [...e.items].sort((a, b) => b.sold * b.price - a.sold * a.price)[0];
+            const peak = [...(e.pickupSlots ?? [])].sort((a, b) => b.taken - a.taken)[0];
+            const repeat = new Set(useApp.getState().tickets.filter((t) => t.eventId !== e.id && paid.some((p) => p.userId === t.userId) && useApp.getState().events.find((x) => x.id === t.eventId)?.hostId === e.hostId).map((t) => t.userId)).size;
+            const avgOrder = paid.length ? paid.reduce((a, t) => a + t.subtotal, 0) / paid.length : 0;
+            return (
+              <>
+                <Row gap={10}>
+                  <Stat tone="accent" label="Sell-through" value={stock ? `${Math.round((units / stock) * 100)}%` : '—'} sub={`${units} of ${stock}`} />
+                  <Stat label="Avg order" value={paid.length ? money2(avgOrder) : '—'} sub={`${paid.length} orders here`} />
+                </Row>
+                <Row gap={10}>
+                  <Stat label="Saves" value={String(saves)} sub="bookmarked it" />
+                  <Stat label="Followers" value={String(followers)} sub="hear about new flyers" />
+                </Row>
+                {top && (
+                  <Card style={{ gap: 10 }}>
+                    <Txt v="label" muted>Revenue by item</Txt>
+                    {e.items.map((it) => {
+                      const r = it.sold * it.price; const max = Math.max(1, ...e.items.map((x) => x.sold * x.price));
+                      return (
+                        <View key={it.id} style={{ gap: 4 }}>
+                          <Row style={{ justifyContent: 'space-between' }}><Txt v="bodyStrong">{it.name}{it.id === top.id ? '  🔥' : ''}</Txt><Txt>{money2(r)}</Txt></Row>
+                          <View style={{ height: 8, backgroundColor: c.surfaceAlt, borderRadius: 4, overflow: 'hidden' }}>
+                            <Animated.View entering={FadeIn.delay(150)} style={{ width: `${(r / max) * 100}%`, height: 8, backgroundColor: it.id === top.id ? c.accent : c.ink, borderRadius: 4 }} />
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </Card>
+                )}
+                <Card tone="alt" style={{ gap: 6 }}>
+                  <Txt v="label" muted>What this tells you</Txt>
+                  {top && <Txt>• <Txt v="bodyStrong">{top.name}</Txt> is your best seller — lead your next flyer with it.</Txt>}
+                  {peak && peak.taken > 0 && <Txt>• Busiest pickup is <Txt v="bodyStrong">{clock(peak.start)}</Txt> — have extra hands ready then.</Txt>}
+                  {stock > 0 && units / stock > 0.85 && <Txt>• You’re close to selling out. Next time, cook a little more.</Txt>}
+                  {repeat > 0 && <Txt>• {repeat} guest{repeat > 1 ? 's' : ''} came back from an earlier event.</Txt>}
+                  {e.items.length === 0 && <Txt>• {e.rsvps.length} RSVPs so far. Share your flyer in local groups to grow it.</Txt>}
+                </Card>
+              </>
+            );
+          })()}
 
           {tab === 'guests' && (canGuestList ? (
             tickets.length === 0 ? <Empty icon="people-outline" title="No guests yet" body="People who buy plates or RSVP will show up here." /> : (
@@ -170,7 +257,7 @@ export default function ManageEvent() {
               tickets.filter((t) => t.kind === 'paid').map((t) => (
                 <Card key={t.id} style={{ gap: 6 }}>
                   <Row style={{ justifyContent: 'space-between' }}><Txt v="h3">{name(t.userId)}</Txt><Txt v="bodyStrong">{money2(t.subtotal)}</Txt></Row>
-                  <Txt v="small" muted>{t.lines.map((l) => `${l.qty}× ${l.name}`).join(', ')} · {ago(t.createdAt)}</Txt>
+                  <Txt v="small" muted>{t.lines.map((l) => `${l.qty}× ${l.name}`).join(', ')}{t.slotStart ? ` · pickup ${clock(t.slotStart)}` : ''} · {ago(t.createdAt)}</Txt>
                   <Txt v="mono" style={{ fontSize: 12 }}>{t.code}</Txt>
                 </Card>
               ))
@@ -184,6 +271,12 @@ export default function ManageEvent() {
         <Field label="Shift" value={roleShift} onChangeText={setRoleShift} placeholder="e.g. 3:00 – 6:00 PM" />
         <Field label="How many people" value={roleSlots} onChangeText={(t) => setRoleSlots(t.replace(/\D/g, ''))} keyboardType="number-pad" />
         <Button title="Post role" disabled={!roleTitle.trim() || !roleShift.trim() || !Number(roleSlots)} onPress={() => { useApp.getState().addVolunteerRole(e.id, { title: roleTitle.trim(), shift: roleShift.trim(), slots: Number(roleSlots) }); setRoleOpen(false); setRoleTitle(''); setRoleShift(''); tap('success'); }} />
+      </Sheet>
+      <Sheet visible={!!restockId} onClose={() => setRestockId(null)} title="Add more">
+        <Txt muted>{e.items.find((i) => i.id === restockId)?.name}{e.waitlist?.length ? ` — ${e.waitlist.length} waiting will be notified.` : ''}</Txt>
+        <Row gap={8}>{['10', '20', '50'].map((n) => <Chip key={n} label={`+${n}`} active={restockQty === n} onPress={() => setRestockQty(n)} />)}</Row>
+        <Field label="How many more" value={restockQty} onChangeText={(t) => setRestockQty(t.replace(/\D/g, '').slice(0, 4))} keyboardType="number-pad" />
+        <Button title="Add to menu" icon="add" disabled={!Number(restockQty)} onPress={() => { if (restockId) useApp.getState().restock(e.id, restockId, Number(restockQty)); setRestockId(null); tap('success'); }} />
       </Sheet>
       <Sheet visible={showSubmitted} onClose={() => setShowSubmitted(false)}>
         <Animated.View entering={ZoomIn.springify()} style={{ alignItems: 'center', gap: 10, paddingVertical: 10 }}>

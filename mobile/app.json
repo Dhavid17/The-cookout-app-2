@@ -50,6 +50,10 @@
             "DEFAULT"
           ]
         }
+      ],
+      "blockedPermissions": [
+        "android.permission.READ_CALENDAR",
+        "android.permission.WRITE_CALENDAR"
       ]
     },
     "web": {
@@ -100,7 +104,17 @@
           "enableGooglePay": true
         }
       ],
-      "./plugins/withoutStripePushProvisioning"
+      "./plugins/withoutStripePushProvisioning",
+      [
+        "expo-calendar",
+        {
+          "writeOnlyAccess": true,
+          "writeOnlyCalendarPermission": "The Cookout adds the events you're going to to your calendar.",
+          "calendarPermission": "The Cookout adds the events you're going to to your calendar.",
+          "remindersPermission": false
+        }
+      ],
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": false

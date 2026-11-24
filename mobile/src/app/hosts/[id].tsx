@@ -11,6 +11,7 @@ import { isLive, useApp, useMe, useUser } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
 import { palette } from '@/theme/tokens';
 import { relTime } from '@/lib/format';
+import { FollowButton } from '@/components/Extras';
 
 export default function HostProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -22,6 +23,7 @@ export default function HostProfile() {
   const events = useApp((s) => s.events.filter((e) => e.hostId === id));
   const reviews = useApp((s) => s.reviews.filter((r) => r.hostId === id && r.status === 'approved'));
   const users = useApp((s) => s.users);
+  const followers = useApp((s) => s.users.filter((u) => u.following?.includes(id ?? '')).length);
   const [tab, setTab] = useState<'events' | 'reviews'>('events');
   const [menu, setMenu] = useState(false);
   const y = useSharedValue(0);
@@ -31,7 +33,6 @@ export default function HostProfile() {
   if (!host) return null;
 
   const upcoming = events.filter(isLive).sort((a, b) => +new Date(a.start) - +new Date(b.start));
-  const past = events.filter((e) => e.status === 'approved' && new Date(e.end).getTime() < Date.now());
   const avg = reviews.length ? reviews.reduce((a, r) => a + r.rating, 0) / reviews.length : 0;
   const blocked = me.blocked.includes(host.id);
   const isMe = host.id === me.id;
@@ -57,12 +58,13 @@ export default function HostProfile() {
           </View>
           <Row gap={10}>
             <Card style={{ flex: 1, alignItems: 'center', padding: 12 }}><Txt v="h1">{upcoming.length}</Txt><Txt v="small" muted>Upcoming</Txt></Card>
-            <Card style={{ flex: 1, alignItems: 'center', padding: 12 }}><Txt v="h1">{past.length}</Txt><Txt v="small" muted>Hosted</Txt></Card>
+            <Card style={{ flex: 1, alignItems: 'center', padding: 12 }}><Txt v="h1">{followers}</Txt><Txt v="small" muted>Followers</Txt></Card>
             <Card style={{ flex: 1, alignItems: 'center', padding: 12 }}><Txt v="h1">{avg ? avg.toFixed(1) : '—'}</Txt><Txt v="small" muted>Rating</Txt></Card>
           </Row>
           {!isMe && (
             <Row gap={10}>
-              <Button style={{ flex: 1 }} title="Message" icon="chatbubble-outline" disabled={blocked} onPress={() => router.push(`/chat/${useApp.getState().openThread(host.id)}`)} />
+              <View style={{ flex: 1 }}><FollowButton hostId={host.id} small={false} /></View>
+              <Button style={{ flex: 1 }} kind="secondary" title="Message" icon="chatbubble-outline" disabled={blocked} onPress={() => router.push(`/chat/${useApp.getState().openThread(host.id)}`)} />
               <IconBtn name="ellipsis-horizontal" label="More" onPress={() => setMenu(true)} size={54} />
             </Row>
           )}

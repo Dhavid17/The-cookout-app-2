@@ -75,6 +75,9 @@ describe('accounts', () => {
     await assertFails(setDoc(doc(as('mallory'), 'users/mallory'), { role: 'admin' }));
     await assertFails(deleteDoc(doc(as('alice'), 'users/alice')));
   });
+  it('the follow list is server-managed (no stuffing it from the client)', async () => {
+    await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { following: ['bob'] }));
+  });
   it('push tokens and Stripe ids are server-only', async () => {
     await assertFails(getDoc(doc(as('alice'), 'users/alice/private/push')));
     await assertFails(setDoc(doc(as('alice'), 'users/alice/private/push'), { tokens: ['x'] }));
@@ -91,6 +94,11 @@ describe('events', () => {
     await assertFails(updateDoc(doc(as('bob'), 'events/live'), { status: 'approved' }));
     await assertFails(setDoc(doc(as('bob'), 'events/new'), { hostId: 'bob', status: 'approved' }));
     await assertFails(updateDoc(doc(as('alice'), 'events/live'), { title: 'hacked' }));
+  });
+  it('waitlists are private and server-only', async () => {
+    await assertFails(getDoc(doc(as('bob'), 'events/live/waitlist/alice')));
+    await assertFails(setDoc(doc(as('alice'), 'events/live/waitlist/alice'), { at: 'now' }));
+    await assertFails(getDocs(collection(as('alice'), 'events/live/waitlist')));
   });
   it('private address: host and accepted guests only', async () => {
     await assertSucceeds(getDoc(doc(as('bob'), 'events/priv/secure/venue')));
@@ -177,6 +185,13 @@ describe('storage', () => {
     await assertFails(uploadBytes(ref(st('alice'), 'avatars/alice/x.png'), png, { contentType: 'text/html' }));
     await assertFails(uploadBytes(ref(st('alice'), 'avatars/alice/big.png'), new Uint8Array(6 * 1024 * 1024), { contentType: 'image/png' }));
     await assertFails(uploadBytes(ref(st('alice'), 'avatars/alice/../../x.svg'), png, { contentType: 'image/svg+xml' }));
+  });
+  it('promo videos: own folder, video types only, 50 MB cap', async () => {
+    const mp4 = new Uint8Array(1024);
+    await assertSucceeds(uploadBytes(ref(st('bob'), 'videos/bob/promo.mp4'), mp4, { contentType: 'video/mp4' }));
+    await assertFails(uploadBytes(ref(st('alice'), 'videos/bob/promo.mp4'), mp4, { contentType: 'video/mp4' }));
+    await assertFails(uploadBytes(ref(st('bob'), 'videos/bob/promo.mp4'), mp4, { contentType: 'application/x-msdownload' }));
+    await assertFails(uploadBytes(ref(st('bob'), 'videos/bob/promo.exe'), mp4, { contentType: 'video/mp4' }));
   });
   it('unknown paths are closed and signed-out users read nothing', async () => {
     await assertFails(uploadBytes(ref(st('alice'), 'public/x.png'), png, { contentType: 'image/png' }));
