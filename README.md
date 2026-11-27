@@ -75,6 +75,8 @@ Every push to `main` builds an installable APK on GitHub:
 1. Open the repo's **Actions** tab → **Android APK** → the latest green run.
 2. Scroll to **Artifacts** → download `the-cookout-app-android` → unzip → open the `.apk` on your Android phone (allow *Install unknown apps* when asked).
 
+Test builds install as **Cookout (Test)** (package `com.thecookout.app.preview`), so they sit next to any other copy of The Cookout on the phone — including the older app — and each new build updates the last one. If Android ever says *“package conflicts with an existing package”*, uninstall the older **Cookout (Test)** and install again. Once the `ANDROID_KEYSTORE_*` secrets are added, builds use the store package `com.thecookout.app` and your upload key.
+
 To build on demand, click **Run workflow** on that page. Pushing a tag such as `v2.0.1` also publishes a **GitHub Release** with the APK attached.
 Without secrets you get a demo build (demo data, one-tap demo logins, password `cookout`). The secrets that switch it to the live backend, enable maps and sign with your own key are listed at the top of `.github/workflows/android-build.yml`.
 

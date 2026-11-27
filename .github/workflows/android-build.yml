@@ -11,7 +11,10 @@ name: Android APK
 #   GOOGLE_MAPS_API_KEY → maps render on Android (without it, map areas stay blank).
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
 #       → signed with your own upload key (needed for Google Play and for installing updates over each other).
-#         Without them the APK is signed with a throwaway debug key: fine for testing, not for the Play Store.
+#         Without them this is a TEST build: package com.thecookout.app.preview, named "Cookout (Test)", signed with the
+#         standard debug key. Its own package name means it installs next to any other copy of The Cookout (such as the
+#         older app published under com.thecookout.app) instead of failing with "package conflicts with an existing package",
+#         and every test build updates the previous one in place.
 
 on:
   push:
@@ -60,11 +63,19 @@ jobs:
           FIREBASE_SENDER_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_SENDER_ID }}
           STRIPE_KEY: ${{ secrets.EXPO_PUBLIC_STRIPE_KEY }}
           MAPS_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          HAS_UPLOAD_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
           FORCE_DEMO: ${{ inputs.demo }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           # versionCode must increase for Android to install an update over the previous build.
           jq --argjson vc "$RUN_NUMBER" '.expo.android.versionCode = $vc' app.json > app.tmp && mv app.tmp app.json
+          if [ "$HAS_UPLOAD_KEY" != "true" ]; then
+            # Test build: separate package so it never clashes with the store app or the old app on the same phone.
+            jq '.expo.android.package = "com.thecookout.app.preview" | .expo.name = "Cookout (Test)"' app.json > app.tmp && mv app.tmp app.json
+            echo "PACKAGE_KIND=test" >> "$GITHUB_ENV"
+          else
+            echo "PACKAGE_KIND=store" >> "$GITHUB_ENV"
+          fi
           if [ -n "$MAPS_KEY" ]; then
             jq --arg k "$MAPS_KEY" '.expo.android.config.googleMaps.apiKey = $k' app.json > app.tmp && mv app.tmp app.json
           fi
@@ -106,8 +117,8 @@ jobs:
           APK=android/app/build/outputs/apk/release/app-release.apk
           NAME="the-cookout-app-v$(jq -r .expo.version app.json)-${{ github.run_number }}-${BUILD_KIND}"
           if [ -z "${KEYSTORE_B64:-}" ]; then
-            cp "$APK" "../out/$NAME-debugsigned.apk"
-            echo "::notice::Signed with a debug key (testing only). Add the ANDROID_KEYSTORE_* secrets to sign with your upload key."
+            cp "$APK" "../out/$NAME-test.apk"
+            echo "::notice::Test build (com.thecookout.app.preview, standard debug key). Add the ANDROID_KEYSTORE_* secrets to sign with your upload key."
           else
             KS="$RUNNER_TEMP/upload.jks"
             echo "$KEYSTORE_B64" | base64 -d > "$KS"
@@ -124,10 +135,14 @@ jobs:
             rm -f "$KS"
           fi
           ls -la ../out
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          CERT=$("$BT/apksigner" verify --print-certs ../out/*.apk | grep -m1 'SHA-256 digest' | awk '{print $NF}')
           {
             echo "### 📱 The Cookout App — Android build #${{ github.run_number }}"
             echo ""
             echo "- Type: **$BUILD_KIND** build ($( [ "$BUILD_KIND" = demo ] && echo 'demo data, one-tap demo logins, password cookout' || echo 'connected to Firebase' ))"
+            echo "- Package: \`$(jq -r .expo.android.package app.json)\` · app name on the phone: **$(jq -r .expo.name app.json)**"
+            echo "- Signing certificate SHA-256: \`$CERT\` (the same on every test build, so each one installs over the last)"
             echo "- Download: scroll down to **Artifacts** → \`the-cookout-app-android\`, unzip, open the .apk on your phone."
             echo "- First install: allow *Install unknown apps* for your browser/files app when Android asks."
           } >> "$GITHUB_STEP_SUMMARY"
