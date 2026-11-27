@@ -19,7 +19,10 @@ export function Shell({ children }: { children: ReactNode }) {
   }));
   const [open, setOpen] = useState(false);
   const [palette, setPalette] = useState(false);
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('cc-theme') as 'light' | 'dark') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try { const t = localStorage.getItem('cc-theme'); if (t === 'light' || t === 'dark') return t; } catch { /* storage blocked */ }
+    return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  });
   const loc = useLocation();
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('cc-theme', theme); } catch { /* private mode */ } }, [theme]);
   useEffect(() => setOpen(false), [loc.pathname]);

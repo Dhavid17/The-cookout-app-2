@@ -132,7 +132,7 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
 export function Copy({ text }: { text: string }) {
   const [done, setDone] = useState(false);
   return (
-    <button className="btn ghost sm icon" title="Copy" aria-label="Copy" onClick={(e) => { e.stopPropagation(); void navigator.clipboard?.writeText(text); setDone(true); setTimeout(() => setDone(false), 1200); }}>
+    <button className="btn ghost sm icon" title="Copy" aria-label="Copy" onClick={(e) => { e.stopPropagation(); navigator.clipboard?.writeText(text).catch(() => undefined); setDone(true); setTimeout(() => setDone(false), 1200); }}>
       <Icon name={done ? 'check' : 'copy'} size={15} />
     </button>
   );
