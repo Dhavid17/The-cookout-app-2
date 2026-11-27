@@ -249,3 +249,24 @@ describe('live app queries', () => {
     await assertFails(getDocs(query(collection(noMfa, 'reports'), limit(10))));
   });
 });
+
+describe('admin console data', () => {
+  it('orders: buyer sees their own, the team sees all, nobody writes', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'orders/pi_abc123'), { uid: 'alice', status: 'paid', createdAt: 'x' });
+    });
+    await assertSucceeds(getDoc(doc(as('alice'), 'orders/pi_abc123')));
+    await assertFails(getDoc(doc(as('bob'), 'orders/pi_abc123')));
+    await assertSucceeds(getDoc(doc(admin(), 'orders/pi_abc123')));
+    await assertFails(updateDoc(doc(as('alice'), 'orders/pi_abc123'), { status: 'fulfilled' }));
+    await assertFails(setDoc(doc(admin(), 'orders/pi_new'), { uid: 'alice' }));
+    await assertSucceeds(getDocs(query(collection(admin(), 'orders'), where('status', 'in', ['pending', 'paid']), limit(50))));
+  });
+  it('support, reports, audit log and broadcasts are team-only and read-only', async () => {
+    for (const c of ['support', 'reports', 'auditLog', 'broadcasts']) {
+      await assertFails(getDocs(query(collection(as('alice'), c), limit(5))));
+      await assertSucceeds(getDocs(query(collection(admin(), c), limit(5))));
+      await assertFails(addDoc(collection(admin(), c), { x: 1 }));
+    }
+  });
+});

@@ -33,6 +33,25 @@ jobs:
           if grep -rn "console\.\(log\|debug\)" src; then echo "::error::Remove console logging"; exit 1; fi
           if grep -rn "SHOW_DEMO_TOOLS\s*=\s*true" src; then echo "::error::Demo tools forced on"; exit 1; fi
 
+  admin:
+    name: Admin console (typecheck + build)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: admin } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: admin/package-lock.json }
+      - run: npm ci
+      - run: npm run build
+      - name: No third-party fonts, no console logging, no source maps
+        run: |
+          if grep -rIl "fonts.googleapis.com\|fonts.gstatic.com" dist; then echo "::error::Google Fonts link found"; exit 1; fi
+          if grep -rn "console\.\(log\|debug\)" src; then echo "::error::Remove console logging"; exit 1; fi
+          if ls dist/assets/*.map >/dev/null 2>&1; then echo "::error::Source maps must not ship"; exit 1; fi
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with: { name: admin-console, path: admin/dist, retention-days: 14 }
+
   functions:
     name: Backend (typecheck + unit tests)
     runs-on: ubuntu-latest
@@ -70,7 +89,7 @@ jobs:
         with: { node-version: 22 }
       - name: npm audit (production dependencies, high and critical fail)
         run: |
-          for d in mobile functions; do echo "== $d"; (cd $d && npm audit --omit=dev --audit-level=high); done
+          for d in mobile functions admin; do echo "== $d"; (cd $d && npm audit --omit=dev --audit-level=high); done
 
   secrets:
     name: Secret scan (full history)

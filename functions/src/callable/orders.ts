@@ -84,6 +84,11 @@ export const createCheckout = onCall(withStripe, async (req) => {
       },
     }, { idempotencyKey: `checkout_${c.uid}_${input.checkoutId}` }),
   ]);
+  // Order ledger: lets the team see payments that never turned into tickets (see adminConsole.ts).
+  await db.doc(`orders/${pi.id}`).set({
+    kind: 'order', uid: c.uid, eventId: input.eventId, hostId: e.hostId, eventTitle: e.title ?? '', amountCents: order.totalCents,
+    count: order.count, status: 'pending', createdAt: nowIso(), updatedAt: nowIso(),
+  }, { merge: true });
   return { paymentIntent: pi.client_secret, ephemeralKey: ephemeralKey.secret, customer, totalCents: order.totalCents };
 });
 
@@ -101,6 +106,9 @@ export const createBoostCheckout = onCall(withStripe, async (req) => {
     stripe().paymentIntents.create({ amount: BOOSTS[days], currency: 'usd', customer, automatic_payment_methods: { enabled: true }, metadata: { kind: 'boost', uid: c.uid, eventId, days: String(days) } },
       { idempotencyKey: `boost_${c.uid}_${checkoutId}` }),
   ]);
+  await db.doc(`orders/${pi.id}`).set({
+    kind: 'boost', uid: c.uid, eventId, hostId: c.uid, eventTitle: e.title ?? '', amountCents: BOOSTS[days], count: days, status: 'pending', createdAt: nowIso(), updatedAt: nowIso(),
+  }, { merge: true });
   return { paymentIntent: pi.client_secret, ephemeralKey: ephemeralKey.secret, customer };
 });
 
@@ -238,12 +246,16 @@ export async function fulfilOrder(pi: { id: string; amount: number; metadata: Re
     });
     return { title: e.title as string, count: lines.reduce((a, l) => a + l[1], 0) };
   });
+  const ledger = db.doc(`orders/${pi.id}`);
   if (outcome === 'oversold' || outcome === 'unavailable') {
     await stripe().refunds.create({ payment_intent: pi.id, reason: 'requested_by_customer' }, { idempotencyKey: `refund_${pi.id}` });
+    await ledger.set({ status: 'refunded', note: outcome === 'oversold' ? 'Sold out before payment finished' : 'Event closed before payment finished', updatedAt: nowIso() }, { merge: true });
     await notify(uid, 'order', 'Order refunded', 'Those plates sold out before your payment finished, so we refunded you in full.', `/event/${eventId}`);
     return outcome;
   }
+  if (outcome === 'duplicate') await ledger.set({ status: 'fulfilled', ticketId: `pi_${pi.id}`, updatedAt: nowIso() }, { merge: true });
   if (typeof outcome === 'object') {
+    await ledger.set({ status: 'fulfilled', ticketId: `pi_${pi.id}`, updatedAt: nowIso() }, { merge: true });
     await notify(uid, 'order', 'You’re all set 🔥', `${outcome.count} for ${outcome.title}. Your QR code is in Tickets.`, `/ticket/pi_${pi.id}`);
     await notify(hostId, 'order', 'New order', `${outcome.count} sold for ${outcome.title}.`, `/hosting/manage/${eventId}?tab=orders`);
     return 'ok';

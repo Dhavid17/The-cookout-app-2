@@ -7,6 +7,7 @@ export * from './callable/events';
 export * from './callable/orders';
 export * from './callable/social';
 export * from './callable/admin';
+export * from './callable/adminConsole';
 export * from './callable/account';
 export * from './http/stripeWebhook';
 export * from './triggers';

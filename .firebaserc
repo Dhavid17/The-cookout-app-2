@@ -1,1 +1,17 @@
-{ "projects": { "default": "the-cookout-92ffe" } }
+{
+  "projects": {
+    "default": "the-cookout-92ffe"
+  },
+  "targets": {
+    "the-cookout-92ffe": {
+      "hosting": {
+        "app": [
+          "the-cookout-92ffe"
+        ],
+        "admin": [
+          "cookout-admin"
+        ]
+      }
+    }
+  }
+}

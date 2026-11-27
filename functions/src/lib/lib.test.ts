@@ -101,3 +101,30 @@ describe('diet labels', () => {
     expect(r.allergens).toBe('Peanuts x');
   });
 });
+
+describe('admin dashboard numbers', () => {
+  const now = new Date('2026-11-24T15:00:00Z');
+  it('buckets revenue, fees, orders and signups by day and skips refunds', async () => {
+    const { dailySeries } = await import('./stats');
+    const s = dailySeries([
+      { createdAt: '2026-11-24T10:00:00Z', total: 24.5, fee: 2.5, refunded: false, eventId: 'a' },
+      { createdAt: '2026-11-24T11:00:00Z', total: 10, fee: 2.5, refunded: true, eventId: 'a' },
+      { createdAt: '2026-11-23T11:00:00Z', total: 5, fee: 2.5, refunded: false, eventId: 'b' },
+      { createdAt: '2026-10-01T11:00:00Z', total: 99, fee: 2.5, refunded: false, eventId: 'b' },
+    ], ['2026-11-24T01:00:00Z', '2026-11-24T02:00:00Z'], 7, now);
+    expect(s).toHaveLength(7);
+    expect(s[6]).toEqual({ day: '2026-11-24', revenueCents: 2450, feeCents: 250, orders: 1, signups: 2 });
+    expect(s[5].revenueCents).toBe(500);
+    expect(s.reduce((a, d) => a + d.revenueCents, 0)).toBe(2950);
+  });
+  it('ranks top events and flags stuck orders', async () => {
+    const { topEvents, isStuck } = await import('./stats');
+    const top = topEvents([{ createdAt: '', total: 5, fee: 0, refunded: false, eventId: 'a' }, { createdAt: '', total: 20, fee: 0, refunded: false, eventId: 'b' }]);
+    expect(top[0].eventId).toBe('b');
+    const t = now.getTime();
+    expect(isStuck({ status: 'paid', createdAt: now.toISOString() }, 20, t)).toBe(true);
+    expect(isStuck({ status: 'pending', createdAt: new Date(t - 5 * 60000).toISOString() }, 20, t)).toBe(false);
+    expect(isStuck({ status: 'pending', createdAt: new Date(t - 60 * 60000).toISOString() }, 20, t)).toBe(true);
+    expect(isStuck({ status: 'fulfilled', createdAt: '2020-01-01T00:00:00Z' }, 20, t)).toBe(false);
+  });
+});

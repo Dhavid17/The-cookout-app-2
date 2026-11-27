@@ -133,8 +133,8 @@ export const cancelEvent = onCall({ ...opts, secrets: [STRIPE_SECRET_KEY] }, asy
   const ref = db.doc(`events/${eventId}`);
   const e = (await ref.get()).data();
   if (!e) throw new HttpsError('not-found', 'Event not found.');
-  const isAdmin = c.role === 'admin' && c.token.admin === true;
-  if (e.hostId !== c.uid && !isAdmin) throw new HttpsError('permission-denied', 'Only the host can cancel this event.');
+  if (e.hostId !== c.uid) await requireAdmin(req).catch(() => { throw new HttpsError('permission-denied', 'Only the host can cancel this event.'); });
+  const isAdmin = e.hostId !== c.uid;
   if (e.status === 'cancelled') return { ok: true };
   await ref.update({ status: 'cancelled', updatedAt: nowIso(), cancelledBy: c.uid });
   if (isAdmin && e.hostId !== c.uid) await db.collection('auditLog').add({ at: nowIso(), by: c.uid, action: 'event.cancel', target: eventId });

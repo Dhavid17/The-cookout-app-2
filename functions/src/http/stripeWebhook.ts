@@ -37,6 +37,7 @@ export const stripeWebhook = onRequest({ secrets: [STRIPE_SECRET_KEY, STRIPE_WEB
       case 'payment_intent.succeeded': {
         const pi = event.data.object as Stripe.PaymentIntent;
         const md = pi.metadata ?? {};
+        await db.doc(`orders/${pi.id}`).set({ status: 'paid', paidAt: nowIso(), updatedAt: nowIso() }, { merge: true });
         if (md.kind === 'order') {
           const r = await fulfilOrder({ id: pi.id, amount: pi.amount, metadata: md });
           log.info('order fulfilled', { pi: pi.id, result: r });
@@ -48,6 +49,7 @@ export const stripeWebhook = onRequest({ secrets: [STRIPE_SECRET_KEY, STRIPE_WEB
             const from = e.featuredUntil && new Date(e.featuredUntil) > new Date() ? new Date(e.featuredUntil) : new Date();
             tx.update(ref, { featuredUntil: addDays(from, Number(md.days)).toISOString() });
           });
+          await db.doc(`orders/${pi.id}`).set({ status: 'fulfilled', updatedAt: nowIso() }, { merge: true });
           await notify(md.uid, 'system', 'You’re featured!', `Your event is in the Featured strip for ${md.days} days.`, `/event/${md.eventId}`);
         }
         break;
@@ -58,7 +60,14 @@ export const stripeWebhook = onRequest({ secrets: [STRIPE_SECRET_KEY, STRIPE_WEB
         if (piId && ch.refunded) {
           const t = db.doc(`tickets/pi_${piId}`);
           if ((await t.get()).exists) await t.update({ refundedAt: nowIso() });
+          await db.doc(`orders/${piId}`).set({ status: 'refunded', updatedAt: nowIso() }, { merge: true });
         }
+        break;
+      }
+      case 'payment_intent.payment_failed':
+      case 'payment_intent.canceled': {
+        const pi = event.data.object as Stripe.PaymentIntent;
+        await db.doc(`orders/${pi.id}`).set({ status: event.type === 'payment_intent.canceled' ? 'canceled' : 'failed', updatedAt: nowIso() }, { merge: true });
         break;
       }
       case 'account.updated': {

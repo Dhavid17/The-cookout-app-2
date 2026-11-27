@@ -40,6 +40,34 @@ node scripts/grant-admin.mjs you@example.com    # first admin only; needs gcloud
 
 Push notifications on phones need an EAS project ID (`npx eas-cli init`) and a development or production build.
 
+## Admin console (Command Center)
+
+A web console for The Cookout team, in `admin/` (React + Vite). It replaces the old FlutterFlow admin and does everything it did, plus more:
+
+| Area | What the team can do |
+|---|---|
+| Overview | Everything waiting on a person, sales, platform fees, new members and live events for the last 30 days, top events, team activity |
+| Review desk | Oldest-first queue with wait times, a flyer preview, the host's track record, automatic warnings (new host, no bank, phone numbers in the text…), a checklist that writes the "changes" note for you, and keyboard shortcuts (J/K, A, C, R) |
+| Orders | Stuck orders (paid, no ticket): **Check Stripe & issue tickets** or **Refund in full**, both asking Stripe first and impossible to run twice; full order timeline |
+| Events | Every event by status with sales; **take down** an event and refund everyone |
+| People | Search members and hosts, see their tickets, spend and events; suspend or restore; change roles; add team members |
+| Support | Inbox with saved replies; the member gets the reply as a push notification |
+| Reports & reviews | Resolve or dismiss reports, suspend from a report, publish or hide reviews (spam is flagged) |
+| Announcements | Push to everyone, hosts or guests, with a phone preview |
+| Activity log | Every team action, filterable; nobody can edit or delete it |
+
+**Security:** only accounts with the team role, a verified email and **two-step sign-in (authenticator app)** get in. The first time, the console walks the person through setting it up. Sessions end when the tab closes and after 30 minutes idle. Every change runs in a Cloud Function that re-checks admin rights; refunds and take-downs also need a sign-in from the last hour.
+
+```bash
+cd admin
+npm install
+npm run dev            # no keys → sample data, safe to click around
+cp .env.example .env.local   # add the Firebase web keys for live data
+npm run build && firebase deploy --only hosting:admin
+```
+
+One-time setup in Firebase: enable **Authentication → Sign-in method → Multi-factor (TOTP)** (needs Identity Platform), create a second Hosting site named `cookout-admin` (`firebase hosting:sites:create cookout-admin`), and run `node scripts/grant-admin.mjs <email>` for the first admin. After that, add team members from People → Role → Team.
+
 ## Download the Android app
 
 Every push to `main` builds an installable APK on GitHub:
