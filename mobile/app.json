@@ -105,6 +105,7 @@
         }
       ],
       "./plugins/withoutStripePushProvisioning",
+      "./plugins/withReleaseKeepRules",
       [
         "expo-calendar",
         {
