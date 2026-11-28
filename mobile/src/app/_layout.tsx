@@ -1,6 +1,7 @@
 import 'react-native-reanimated';
 import React, { useEffect } from 'react';
-import { Stack, SplashScreen } from 'expo-router';
+import { Stack, SplashScreen, router, type ErrorBoundaryProps } from 'expo-router';
+import { Pressable, Text, useColorScheme, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -46,6 +47,28 @@ function Shell() {
       </Stack>
       <Toast />
     </>
+  );
+}
+
+/**
+ * If any screen throws while drawing, show this instead of letting Android close the app ("keeps stopping").
+ * It sits outside the app's providers, so it uses plain colours and system fonts.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const dark = useColorScheme() === 'dark';
+  const ink = dark ? '#F6EEE2' : '#1B1410';
+  useEffect(() => { console.error('Screen error:', error); }, [error]);
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14, backgroundColor: dark ? '#110D0A' : '#F4ECDF' }}>
+      <Text style={{ fontSize: 26, fontWeight: '800', color: ink, textAlign: 'center' }}>That didn’t load right.</Text>
+      <Text style={{ fontSize: 16, color: dark ? '#A6978A' : '#6E6157', textAlign: 'center', maxWidth: 320 }}>Something on this screen hit a snag. Your account and tickets are safe.</Text>
+      <Pressable accessibilityRole="button" onPress={retry} style={{ marginTop: 8, backgroundColor: '#F5267F', paddingHorizontal: 28, paddingVertical: 15, borderRadius: 27 }}>
+        <Text style={{ color: '#FFF9F0', fontSize: 16, fontWeight: '700' }}>Try again</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={() => { try { router.replace('/'); } catch { retry(); } }} style={{ padding: 10 }}>
+        <Text style={{ color: ink, fontSize: 15, fontWeight: '600' }}>Go to home</Text>
+      </Pressable>
+    </View>
   );
 }
 

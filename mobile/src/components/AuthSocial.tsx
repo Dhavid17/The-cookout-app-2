@@ -13,7 +13,7 @@ const GOOGLE_READY = !LIVE || Platform.OS === 'web' || !!process.env.EXPO_PUBLIC
 const APPLE_READY = Platform.OS === 'ios' && !LIVE;
 
 /** Accounts offered by the Google-style picker in test builds (no real Google account is touched). */
-const DEMO_GOOGLE = [{ name: 'Jordan Ellis', email: 'jordan.ellis@gmail.com' }];
+const DEMO_GOOGLE = [{ name: 'Sam Rivera', email: 'sam.rivera@gmail.com' }];
 
 export function SocialButtons() {
   const { c, isDark } = useTheme();
