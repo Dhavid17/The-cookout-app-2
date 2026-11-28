@@ -30,6 +30,29 @@ PY
   if [ -n "$xy" ]; then adb shell input tap $xy; echo "tapped '$1' at $xy"; return 0; fi
   echo "(no '$1' on screen)"; return 1
 }
+# Tap the Nth text input on screen (1-based) and type into it.
+type_into() {
+  dump_ui
+  local xy
+  xy=$(python3 - "$1" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+n = int(sys.argv[1])
+try: root = ET.parse('out/ui.xml').getroot()
+except Exception: sys.exit(0)
+edits = [e for e in root.iter('node') if e.get('class') == 'android.widget.EditText']
+if len(edits) >= n:
+    m = re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', edits[n - 1].get('bounds', ''))
+    if m:
+        x1, y1, x2, y2 = map(int, m.groups()); print((x1 + x2) // 2, (y1 + y2) // 2)
+PY
+)
+  [ -z "$xy" ] && { echo "(no text field $1)"; return 1; }
+  adb shell input tap $xy; sleep 1; adb shell input text "$2"; echo "typed into field $1"
+}
+sign_in_as() {
+  type_into 1 "$1"; type_into 2 "cookout"; adb shell input keyevent KEYCODE_BACK; sleep 1
+  tap_text "Sign in" || { swipe_up; sleep 1; tap_text "Sign in"; }
+}
 crashed() { adb logcat -d -b crash | grep -q "$PKG" || ! adb shell pidof "$PKG" >/dev/null; }
 report() {
   adb logcat -d > out/logcat.txt; adb logcat -d -b crash > out/crash.txt
@@ -54,8 +77,7 @@ swipe_up() { adb shell input swipe $((W/2)) $((H*3/4)) $((W/2)) $((H/4)) 400; }
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null
 step "launch" 12
 tap_text "Skip";               step "skip intro" 4
-tap_text "Guest";              step "pick demo guest" 2
-tap_text "Sign in";            step "sign in" 8
+sign_in_as guest@cookout.app;  step "sign in as guest" 8
 tap_text "Skip tour";          step "discover" 4
 swipe_up; step "scroll discover" 3
 tap_text "Search";             step "search tab" 4
@@ -73,8 +95,7 @@ adb shell input keyevent KEYCODE_BACK; step "back from settings" 3
 # Switch to the demo host and open the host side.
 tap_text "Sign out" || { swipe_up; sleep 2; swipe_up; sleep 2; tap_text "Sign out"; }
 step "sign out" 4
-tap_text "Host";               step "pick demo host" 2
-tap_text "Sign in";            step "host signs in" 8
+sign_in_as host@cookout.app;   step "sign in as host" 8
 tap_text "Skip tour";          step "host home" 4
 tap_text "Host";               step "host board" 5
 adb logcat -d > out/logcat.txt; adb logcat -d -b crash > out/crash.txt
