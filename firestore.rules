@@ -155,5 +155,6 @@ service cloud.firestore {
     match /rateLimits/{id}    { allow read, write: if false; }
     match /webhookEvents/{id} { allow read, write: if false; }
     match /reminders/{id}     { allow read, write: if false; }
+    match /emailCodes/{id}    { allow read, write: if false; } // hashed sign-up codes: server only
   }
 }

@@ -50,7 +50,10 @@ type Actions = {
   showToast: (text: string, kind?: 'ok' | 'error') => void;
   signIn: (email: string, password: string) => Result;
   signUp: (name: string, email: string, password: string) => Result;
-  signInWithProvider: (provider: 'google' | 'apple') => Result;
+  /** Demo builds only: create and "email" a 6-digit code (shown as a notification, since there's no mail server). */
+  sendDemoCode: () => string | null;
+  verifyDemoCode: (code: string) => Result;
+  signInWithProvider: (provider: 'google' | 'apple', account?: { name: string; email: string }) => Result;
   resetPassword: (email: string) => Result;
   signOut: () => void;
   completeProfile: (p: ProfileInput) => void;
@@ -118,6 +121,9 @@ const initialData = () => (LIVE ? emptyData() : {
   reports: seed.seedReports,
   support: [] as SupportTicket[],
 });
+
+/** Demo builds: the current email code lives only in memory, never in storage. */
+let demoCode: { uid: string; code: string; expiresAt: number; attempts: number } | null = null;
 
 const nowIso = () => new Date().toISOString();
 
@@ -214,19 +220,51 @@ export const useApp = createWithEqualityFn<State & Actions>()(
           const u: User = {
             id: uid('u_'), name: name.trim(), email: email.trim(), password, role: 'guest', interests: [], area: '',
             notif: { messages: true, eventChanges: true, nearby: true, requests: true }, plan: 'free', hostType: 'individual',
-            stripeConnected: false, blocked: [], joinedAt: nowIso(),
+            stripeConnected: false, blocked: [], joinedAt: nowIso(), emailVerified: false,
           };
           set((s) => ({ users: [...s.users, u], meId: u.id }));
           return { ok: true };
         },
 
-        signInWithProvider: (provider) => {
-          if (LIVE) return { ok: false, error: 'Google/Apple sign-in needs OAuth client IDs configured.' };
-          // Real flow: expo-auth-session (Google) / expo-apple-authentication → Firebase credential.
-          const email = provider === 'apple' ? 'apple-user@privaterelay.appleid.com' : 'google-user@gmail.com';
-          const existing = get().users.find((x) => x.email === email);
-          if (existing) { set({ meId: existing.id }); return { ok: true }; }
-          return get().signUp(provider === 'apple' ? 'Apple user' : 'Google user', email, uid());
+        sendDemoCode: () => {
+          const u = me(); if (!u) return null;
+          const code = String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0');
+          demoCode = { uid: u.id, code, expiresAt: Date.now() + 10 * 60 * 1000, attempts: 0 };
+          localAlert('Your Cookout code', `${code} is your verification code. It expires in 10 minutes.`).catch(() => undefined);
+          return code;
+        },
+
+        verifyDemoCode: (code) => {
+          const u = me(); if (!u) return { ok: false, error: 'Please sign in again.' };
+          if (!demoCode || demoCode.uid !== u.id) return { ok: false, error: 'Ask for a new code first.' };
+          if (demoCode.attempts >= 5) return { ok: false, error: 'Too many wrong tries. Ask for a new code.' };
+          if (Date.now() > demoCode.expiresAt) { demoCode = null; return { ok: false, error: 'That code expired. We can send you a new one.' }; }
+          if (code !== demoCode.code) {
+            demoCode.attempts++;
+            const left = 5 - demoCode.attempts;
+            return { ok: false, error: left > 0 ? `That code isn’t right. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'Too many wrong tries. Ask for a new code.' };
+          }
+          demoCode = null;
+          set((s) => ({ users: s.users.map((x) => (x.id === u.id ? { ...x, emailVerified: true } : x)) }));
+          return { ok: true };
+        },
+
+        signInWithProvider: (provider, account) => {
+          if (LIVE) return { ok: false, error: 'Use the Google button to sign in.' };
+          // Demo builds: the account the person picked in the Google-style chooser. Live builds use the real Google flow.
+          const email = (account?.email ?? (provider === 'apple' ? 'apple-user@privaterelay.appleid.com' : 'google-user@gmail.com')).trim().toLowerCase();
+          const name = (account?.name ?? (provider === 'apple' ? 'Apple user' : 'Google user')).trim();
+          if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false, error: 'Enter a valid email address.' };
+          const existing = get().users.find((x) => x.email.toLowerCase() === email);
+          if (existing) {
+            if (existing.suspended) return { ok: false, error: 'This account is suspended. Contact programming@cookoutfamily.com.' };
+            // Google and Apple have already checked this address, so it counts as verified.
+            set((s) => ({ meId: existing.id, users: s.users.map((x) => (x.id === existing.id ? { ...x, emailVerified: true } : x)) }));
+            return { ok: true };
+          }
+          const r = get().signUp(name || 'Google user', email, uid());
+          if (r.ok) set((s) => ({ users: s.users.map((x) => (x.id === s.meId ? { ...x, emailVerified: true } : x)) }));
+          return r;
         },
 
         resetPassword: (email) => {

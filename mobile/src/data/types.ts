@@ -15,6 +15,8 @@ export type User = {
   name: string;
   email: string;
   password?: string; // demo only — real auth lives in Firebase
+  /** False until the 6-digit email code is confirmed (new accounts). Missing = verified (older/sample accounts). */
+  emailVerified?: boolean;
   avatarUri?: string;
   bio?: string;
   role: Role;

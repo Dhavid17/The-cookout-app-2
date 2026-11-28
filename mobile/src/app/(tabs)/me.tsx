@@ -2,13 +2,14 @@ import React from 'react';
 import { ScrollView, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { router } from 'expo-router';
-import { Avatar, Button, Card, Divider, IconBtn, ListRow, Pill, Row, Screen, Txt } from '@/components/ui';
+import { Avatar, Button, Card, Divider, IconBtn, ListRow, Pill, Row, Screen, Segmented, Txt, tap } from '@/components/ui';
 import { useApp, useMe, PLAN_FEATURES } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
 
 export default function Me() {
   const me = useMe()!;
-  const { c } = useTheme();
+  const { c, isDark } = useTheme();
+  const themePref = useApp((s) => s.themePref);
   const tickets = useApp((s) => s.tickets.filter((t) => t.userId === s.meId).length);
   const saved = useApp((s) => (s.saved[s.meId ?? ''] ?? []).length);
   const hostOnboarded = useApp((s) => !!s.hostOnboarded[me.id]);
@@ -18,7 +19,10 @@ export default function Me() {
       <ScrollView contentContainerStyle={{ padding: 20, gap: 18, paddingBottom: 130 }}>
         <Row style={{ justifyContent: 'space-between' }}>
           <Txt v="display">Me</Txt>
-          <IconBtn name="settings-outline" label="Settings" onPress={() => router.push('/settings')} />
+          <Row gap={8}>
+            <IconBtn name={isDark ? 'sunny-outline' : 'moon-outline'} label={isDark ? 'Switch to light mode' : 'Switch to dark mode'} onPress={() => { tap(); useApp.getState().setTheme(isDark ? 'light' : 'dark'); }} />
+            <IconBtn name="settings-outline" label="Settings" onPress={() => router.push('/settings')} />
+          </Row>
         </Row>
         <Animated.View entering={FadeInDown.springify().damping(18)}>
           <Card style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
@@ -47,6 +51,11 @@ export default function Me() {
           <ListRow icon="heart-outline" title="Following" sub={`${me.following?.length ?? 0} host${me.following?.length === 1 ? '' : 's'} you follow`} onPress={() => router.push('/following')} />
           <Divider />
           <ListRow icon="notifications-outline" title="Notifications" onPress={() => router.push('/notifications')} />
+          <Divider />
+          <View style={{ paddingHorizontal: 14, paddingVertical: 10, gap: 10 }}>
+            <Txt v="label" muted>Appearance</Txt>
+            <Segmented value={themePref} onChange={(t) => { tap(); useApp.getState().setTheme(t); }} options={[{ value: 'system', label: 'Auto', icon: 'phone-portrait-outline' }, { value: 'light', label: 'Light', icon: 'sunny-outline' }, { value: 'dark', label: 'Dark', icon: 'moon-outline' }]} />
+          </View>
           <Divider />
           <ListRow icon="bus-outline" title="Trucks near you" sub="Food trucks serving right now" onPress={() => router.push('/trucks')} />
         </Card>

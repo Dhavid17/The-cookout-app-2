@@ -47,6 +47,7 @@ beforeEach(async () => {
     await setDoc(doc(db, 'reports/r1'), { reporterId: 'alice' });
     await setDoc(doc(db, 'events/live/waitlist/carol'), { uid: 'carol', eventId: 'live', at: 'x' });
     await setDoc(doc(db, 'reviews/rv1'), { userId: 'carol', hostId: 'bob', status: 'pending' });
+    await setDoc(doc(db, 'emailCodes/alice'), { hash: 'x', attempts: 0, expiresAt: 0 });
   });
 });
 
@@ -78,6 +79,12 @@ describe('accounts', () => {
   });
   it('the follow list is server-managed (no stuffing it from the client)', async () => {
     await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { following: ['bob'] }));
+  });
+  it('sign-up email codes are server-only, even for their owner (no reading, resetting tries or verifying yourself)', async () => {
+    await assertFails(getDoc(doc(as('alice', { email_verified: false }), 'emailCodes/alice')));
+    await assertFails(getDoc(doc(as('alice'), 'emailCodes/alice')));
+    await assertFails(setDoc(doc(as('alice', { email_verified: false }), 'emailCodes/alice'), { hash: 'y', attempts: 0, expiresAt: 9e15 }));
+    await assertFails(setDoc(doc(as('alice', { email_verified: false }), 'users/alice'), { emailVerified: true }, { merge: true }));
   });
   it('push tokens and Stripe ids are server-only', async () => {
     await assertFails(getDoc(doc(as('alice'), 'users/alice/private/push')));

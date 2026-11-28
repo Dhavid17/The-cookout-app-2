@@ -128,3 +128,22 @@ describe('admin dashboard numbers', () => {
     expect(isStuck({ status: 'fulfilled', createdAt: '2020-01-01T00:00:00Z' }, 20, t)).toBe(false);
   });
 });
+
+describe('email verification codes', () => {
+  it('makes 6-digit codes and only accepts the right one, in time, within 5 tries', async () => {
+    const { newCode, hashCode, checkCode } = await import('./emailCode');
+    for (let i = 0; i < 50; i++) expect(newCode()).toMatch(/^\d{6}$/);
+    const doc = { hash: hashCode('u1', '042917', 'pep'), expiresAt: 2000, attempts: 0 };
+    expect(checkCode(doc, 'u1', '042917', 'pep', 1000)).toBe('ok');
+    expect(checkCode(doc, 'u1', '042918', 'pep', 1000)).toBe('wrong');
+    expect(checkCode(doc, 'u2', '042917', 'pep', 1000)).toBe('wrong');
+    expect(checkCode(doc, 'u1', '042917', 'pep', 3000)).toBe('expired');
+    expect(checkCode({ ...doc, attempts: 5 }, 'u1', '042917', 'pep', 1000)).toBe('locked');
+    expect(checkCode(undefined, 'u1', '042917', 'pep', 1000)).toBe('missing');
+    expect(checkCode(doc, 'u1', 'abc', 'pep', 1000)).toBe('wrong');
+  });
+  it('escapes the name in the email', async () => {
+    const { emailHtml } = await import('./emailCode');
+    expect(emailHtml('<script>x</script>', '123456')).not.toContain('<script>');
+  });
+});

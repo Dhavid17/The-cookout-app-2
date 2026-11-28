@@ -13,6 +13,8 @@ export const api = {
   toggleVolunteer: call<{ eventId: string; roleId: string }, { joined: boolean }>('toggleVolunteer'),
   createCheckout: call<{ checkoutId: string; eventId: string; lines: { itemId: string; qty: number }[]; donation?: number; slotId?: string }, { paymentIntent: string; ephemeralKey: string; customer: string; totalCents: number }>('createCheckout'),
   createBoostCheckout: call<{ checkoutId: string; eventId: string; days: 3 | 7 | 14 }, { paymentIntent: string; ephemeralKey: string; customer: string }>('createBoostCheckout'),
+  sendEmailCode: call<Record<string, never>, { sent?: boolean; alreadyVerified?: boolean }>('sendEmailCode'),
+  verifyEmailCode: call<{ code: string }, { verified: true }>('verifyEmailCode'),
   toggleWaitlist: call<{ eventId: string }, { joined: boolean }>('toggleWaitlist'),
   restockItem: call<{ eventId: string; itemId: string; add: number }>('restockItem'),
   toggleFollow: call<{ hostId: string }, { following: boolean }>('toggleFollow'),

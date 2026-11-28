@@ -33,10 +33,16 @@ Live mode: copy `mobile/.env.example` to `mobile/.env.local` and fill in the Fir
 ```bash
 firebase functions:secrets:set STRIPE_SECRET_KEY
 firebase functions:secrets:set STRIPE_WEBHOOK_SECRET
+firebase functions:secrets:set RESEND_API_KEY      # sends the 6-digit sign-up codes (resend.com; verify your sending domain)
+firebase functions:secrets:set EMAIL_CODE_PEPPER   # any long random string; codes are stored only as a keyed hash
 cd mobile && npx expo export --platform web && cd ..
 firebase deploy
 node scripts/grant-admin.mjs you@example.com    # first admin only; needs gcloud application-default login
 ```
+
+**Email verification:** new email sign-ups get a 6-digit code by email (valid 10 minutes, 5 tries, rate-limited, stored only as a hash). They can't use the app until it's confirmed. Set `EMAIL_FROM` (default `The Cookout <verify@thecookout.app>`) to a sender on your verified domain. Google sign-ins skip the code because Google has already confirmed the address.
+
+**Continue with Google:** in Firebase → Authentication → Sign-in method, enable Google and copy the *Web client ID* into `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (and the GitHub secret of the same name). Add the SHA-1 fingerprint of the key that signs the APK in Firebase → Project settings → your Android app, or Google will refuse the sign-in. Test builds show a stand-in account picker instead.
 
 Push notifications on phones need an EAS project ID (`npx eas-cli init`) and a development or production build.
 

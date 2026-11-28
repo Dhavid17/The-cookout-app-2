@@ -9,6 +9,7 @@ export * from './callable/social';
 export * from './callable/admin';
 export * from './callable/adminConsole';
 export * from './callable/account';
+export * from './callable/verify';
 export * from './http/stripeWebhook';
 export * from './triggers';
 export * from './scheduled';

@@ -38,7 +38,7 @@ export default function SignUp() {
       setLoading(false);
       if (!r.ok) { setErrs({ email: r.error }); return; }
       tap('success');
-      router.replace('/setup');
+      router.replace('/verify-email');
     }, 450);
   };
 

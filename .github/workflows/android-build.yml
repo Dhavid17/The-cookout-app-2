@@ -8,6 +8,8 @@ name: Android APK
 # Optional repository secrets (Settings → Secrets and variables → Actions):
 #   EXPO_PUBLIC_FIREBASE_API_KEY, EXPO_PUBLIC_FIREBASE_APP_ID, EXPO_PUBLIC_FIREBASE_SENDER_ID, EXPO_PUBLIC_STRIPE_KEY
 #       → build talks to the real backend. Without them it's a demo build with one-tap demo logins.
+#   EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID → "Continue with Google" in live builds (Firebase → Authentication → Google → Web client ID;
+#       also add the app's SHA-1 fingerprint in Firebase → Project settings → Android app).
 #   GOOGLE_MAPS_API_KEY → maps render on Android (without it, map areas stay blank).
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
 #       → signed with your own upload key (needed for Google Play and for installing updates over each other).
@@ -62,6 +64,7 @@ jobs:
           FIREBASE_APP_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_APP_ID }}
           FIREBASE_SENDER_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_SENDER_ID }}
           STRIPE_KEY: ${{ secrets.EXPO_PUBLIC_STRIPE_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
           MAPS_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
           HAS_UPLOAD_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
           FORCE_DEMO: ${{ inputs.demo }}
@@ -86,6 +89,7 @@ jobs:
               echo "EXPO_PUBLIC_FIREBASE_APP_ID=$FIREBASE_APP_ID"
               echo "EXPO_PUBLIC_FIREBASE_SENDER_ID=$FIREBASE_SENDER_ID"
               echo "EXPO_PUBLIC_STRIPE_KEY=$STRIPE_KEY"
+              echo "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID"
             } > .env.local
             echo "BUILD_KIND=live" >> "$GITHUB_ENV"
           else
