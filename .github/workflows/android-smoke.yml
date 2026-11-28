@@ -18,7 +18,7 @@ jobs:
   launch:
     name: Opens without crashing (emulator)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: { persist-credentials: false }
@@ -46,4 +46,4 @@ jobs:
         with: { name: android-launch-log, path: 'out/*.txt', retention-days: 14, if-no-files-found: ignore }
       - if: always()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
-        with: { name: android-launch-screen, path: out/screen.png, retention-days: 14, if-no-files-found: ignore }
+        with: { name: android-launch-screens, path: out/steps, retention-days: 14, if-no-files-found: ignore }
