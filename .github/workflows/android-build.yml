@@ -71,7 +71,9 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           # versionCode must increase for Android to install an update over the previous build.
-          jq --argjson vc "$RUN_NUMBER" '.expo.android.versionCode = $vc' app.json > app.tmp && mv app.tmp app.json
+          # Minutes since 1 Jan 2025: always higher than any earlier build, whichever repo built it (run numbers restart per repo).
+          VC=$(( ( $(date -u +%s) - 1735689600 ) / 60 ))
+          jq --argjson vc "$VC" '.expo.android.versionCode = $vc' app.json > app.tmp && mv app.tmp app.json
           if [ "$HAS_UPLOAD_KEY" != "true" ]; then
             # Test build: separate package so it never clashes with the store app or the old app on the same phone.
             jq '.expo.android.package = "com.thecookout.app.preview" | .expo.name = "Cookout (Test)"' app.json > app.tmp && mv app.tmp app.json
