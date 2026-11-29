@@ -35,6 +35,8 @@ module.exports = function withReleaseKeepRules(config) {
     };
     set('android.enableMinifyInReleaseBuilds', 'false');
     set('android.enableShrinkResourcesInReleaseBuilds', 'false');
+    // Without shrinking the app is bigger, and packaging it ran out of Gradle's default 2 GB heap (then hung).
+    set('org.gradle.jvmargs', '-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8');
     return cfg;
   });
   return withDangerousMod(config, ['android', async (cfg) => {
