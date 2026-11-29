@@ -106,6 +106,7 @@
       ],
       "./plugins/withoutStripePushProvisioning",
       "./plugins/withReleaseKeepRules",
+      "./plugins/withCrashLog",
       [
         "expo-calendar",
         {

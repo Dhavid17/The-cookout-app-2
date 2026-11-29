@@ -81,6 +81,8 @@ export default function TabsLayout() {
   const me = useMe();
   const { c } = useTheme();
   if (!me) return <Redirect href="/" />;
+  // No way round the email code by opening a link straight into the app.
+  if (me.emailVerified === false) return <Redirect href="/verify-email" />;
   const center = me.role === 'admin' ? 'console' : me.role === 'host' ? 'hostboard' : 'tickets';
   return (
     <Tabs tabBar={(p) => <TabBar {...p} center={center} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg }, animation: 'shift' }}>

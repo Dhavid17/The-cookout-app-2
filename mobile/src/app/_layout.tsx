@@ -13,6 +13,8 @@ import { PaymentsProvider } from '@/services/payments';
 import { enablePush, listenForTaps, setBadge } from '@/services/notifications';
 import { useApp } from '@/store/app';
 import { Toast } from '@/components/Toast';
+import { CrashReport } from '@/components/CrashReport';
+import { installJsErrorGuard, markAppMounted, record } from '@/services/crashLog';
 import { LIVE } from '@/services/config';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -24,6 +26,10 @@ function Shell() {
   const meId = useApp((s) => s.meId);
   const unread = useApp((s) => s.notifications.filter((n) => n.userId === s.meId && !n.read).length);
   useEffect(() => listenForTaps(), []);
+  useEffect(() => {
+    installJsErrorGuard(() => useApp.getState().showToast('Something went wrong there. Please try again.', 'error'));
+    markAppMounted();
+  }, []);
   useEffect(() => {
     if (!LIVE) return;
     let stop: (() => void) | undefined;
@@ -46,6 +52,7 @@ function Shell() {
         <Stack.Screen name="hosting/scan/[id]" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
       </Stack>
       <Toast />
+      <CrashReport />
     </>
   );
 }
@@ -57,7 +64,7 @@ function Shell() {
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   const dark = useColorScheme() === 'dark';
   const ink = dark ? '#F6EEE2' : '#1B1410';
-  useEffect(() => { console.error('Screen error:', error); }, [error]);
+  useEffect(() => { console.error('Screen error:', error); record(error, true); }, [error]);
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14, backgroundColor: dark ? '#110D0A' : '#F4ECDF' }}>
       <Text style={{ fontSize: 26, fontWeight: '800', color: ink, textAlign: 'center' }}>That didn’t load right.</Text>

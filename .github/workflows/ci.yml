@@ -24,6 +24,8 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
       - run: npm ci
       - run: npx tsc --noEmit
+      - name: Every screen and the main journeys, with Android code (guest, host, admin; light and dark)
+        run: npx jest --ci --testTimeout=600000
       - name: Web bundle builds and contains no Google Fonts links
         run: |
           npx expo export --platform web --output-dir dist
