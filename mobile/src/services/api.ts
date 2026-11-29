@@ -8,7 +8,7 @@ export const api = {
   saveEvent: call<Record<string, unknown>, { id: string }>('saveEvent'),
   cancelEvent: call<{ eventId: string }, { ok: true; refunded: number }>('cancelEvent'),
   adminReviewEvent: call<{ eventId: string; decision: 'approve' | 'changes' | 'reject'; note?: string }>('adminReviewEvent'),
-  setTruckLocation: call<{ eventId: string; live: boolean; mode: 'gps' | 'pin'; lat: number; lng: number }>('setTruckLocation'),
+  setTruckLocation: call<{ eventId: string; live: boolean; mode: 'gps' | 'pin'; lat: number; lng: number; hold?: boolean }>('setTruckLocation'),
   addVolunteerRole: call<{ eventId: string; title: string; shift: string; slots: number }>('addVolunteerRole'),
   toggleVolunteer: call<{ eventId: string; roleId: string }, { joined: boolean }>('toggleVolunteer'),
   createCheckout: call<{ checkoutId: string; eventId: string; lines: { itemId: string; qty: number }[]; donation?: number; slotId?: string }, { paymentIntent: string; ephemeralKey: string; customer: string; totalCents: number }>('createCheckout'),

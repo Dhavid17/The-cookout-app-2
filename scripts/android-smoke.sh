@@ -31,14 +31,14 @@ adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null
 check "launch" 12
 
 open_link "demo-login?as=guest" 8
-for s in discover search tickets inbox me notifications saved following trucks "event/e_oxtail" "event/e_fishfry" \
+for s in discover search tickets inbox me notifications saved following trucks "event/e_oxtail" "event/e_fishfry" "event/e_brisket" "event/e_wings" \
          "checkout/e_oxtail" "hosts/u_dee" my-tickets settings settings/profile settings/help report; do
   open_link "$s" 5
 done
 adb shell input keyevent KEYCODE_BACK; check "back button" 3
 
 open_link "demo-login?as=host" 8
-for s in hostboard hosting hosting/create "hosting/manage/e_oxtail" hosting/plans hosting/payouts "hosting/promote/e_oxtail" "hosting/live/e_oxtail" "hosting/scan/e_oxtail"; do
+for s in hostboard hosting hosting/create "hosting/manage/e_oxtail" "hosting/manage/e_supper" hosting/plans hosting/payouts "hosting/promote/e_supper" "hosting/live/e_deetruck" "hosting/manage/e_deetruck" "hosting/scan/e_oxtail"; do
   open_link "$s" 5
 done
 
@@ -50,7 +50,7 @@ done
 # Dark mode: the same screens again with the phone set to dark.
 adb shell cmd uimode night yes >/dev/null 2>&1 || true
 open_link "demo-login?as=guest" 8
-for s in discover "event/e_oxtail" "checkout/e_oxtail" tickets inbox me settings trucks; do
+for s in discover trucks "event/e_brisket" "event/e_oxtail" "checkout/e_oxtail" tickets inbox me settings; do
   open_link "$s" 4
 done
 adb shell cmd uimode night no >/dev/null 2>&1 || true

@@ -22,11 +22,11 @@ function routesFor(who: Who): string[] {
   const ticket = s.tickets.find((t) => t.userId === me) ?? s.tickets[0];
   const other = s.users.find((u) => u.id !== me && u.role === 'host') ?? s.users.find((u) => u.id !== me)!;
   const common = ['/discover', '/search', '/inbox', '/me', '/notifications', '/saved', '/following', '/trucks',
-    `/event/${ev.id}`, `/hosts/${ev.hostId}`, `/chat/${other.id}`, '/settings', '/settings/profile', '/settings/help',
+    `/event/${ev.id}`, '/event/e_brisket', '/event/e_wings', `/hosts/${ev.hostId}`, `/chat/${other.id}`, '/settings', '/settings/profile', '/settings/help',
     '/settings/blocked', '/settings/legal', '/settings/delete-account', '/report', '/my-tickets'];
   if (who === 'guest') return [...common, '/tickets', `/checkout/${ev.id}`, ticket ? `/ticket/${ticket.id}` : '', `/review/${ev.id}`].filter(Boolean);
   if (who === 'host') return [...common, '/hostboard', '/hosting', '/hosting/create', '/hosting/onboarding', '/hosting/plans', '/hosting/payouts',
-    `/hosting/manage/${mine.id}`, `/hosting/promote/${mine.id}`, `/hosting/live/${mine.id}`, `/hosting/scan/${mine.id}`];
+    `/hosting/manage/${mine.id}`, `/hosting/promote/${mine.id}`, '/hosting/live/e_deetruck', '/hosting/manage/e_deetruck', '/hosting/promote/e_supper', `/hosting/scan/${mine.id}`];
   return [...common, '/console', '/admin/events', '/admin/moderation', '/admin/reports', '/admin/users', `/admin/review/${pending.id}`];
 }
 

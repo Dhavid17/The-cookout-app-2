@@ -1,3 +1,4 @@
+import { boostWasted, boostWindow } from './plans';
 import { describe, expect, it } from 'vitest';
 import { priceOrder, planAllows } from './plans';
 import { clean } from './validate';
@@ -145,5 +146,28 @@ describe('email verification codes', () => {
   it('escapes the name in the email', async () => {
     const { emailHtml } = await import('./emailCode');
     expect(emailHtml('<script>x</script>', '123456')).not.toContain('<script>');
+  });
+});
+
+describe('pin it on top', () => {
+  const D = 86_400_000;
+  const now = Date.UTC(2026, 11, 5, 12);
+  const eventStart = Date.UTC(2026, 11, 12, 12);
+  const eventEnd = Date.UTC(2026, 11, 12, 16);
+  it('never runs past the event, and a pin reaching the event covers all of it', () => {
+    expect(boostWindow({ now, eventStart, eventEnd, days: 14 }).until).toBe(eventEnd);
+    expect(boostWindow({ now, eventStart, eventEnd, days: 7 }).until).toBe(eventEnd);
+    expect(boostWindow({ now, eventStart, eventEnd, days: 3 }).until).toBe(now + 3 * D);
+  });
+  it('extends an active pin and keeps its start', () => {
+    const w = boostWindow({ now, eventStart, eventEnd, days: 3, featuredFrom: now - D, featuredUntil: now + D });
+    expect(w.from).toBe(now - D);
+    expect(w.until).toBe(now + 4 * D);
+  });
+  it('refuses days that only land after the event', () => {
+    expect(boostWasted({ now, eventStart, eventEnd, days: 3 })).toBe(false);
+    expect(boostWasted({ now, eventStart, eventEnd, days: 7 })).toBe(false); // 7 days reaches the event, 3 doesn't
+    expect(boostWasted({ now, eventStart, eventEnd, days: 14 })).toBe(true); // 7 already covers it
+    expect(boostWasted({ now: eventEnd + 1, eventStart, eventEnd, days: 3 })).toBe(true);
   });
 });

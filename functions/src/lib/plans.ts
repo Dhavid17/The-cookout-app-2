@@ -32,3 +32,23 @@ export function priceOrder(
   const fee = count * feeCents;
   return { lines: priced, count, subtotalCents: subtotal + donationCents, feeCents: fee, totalCents: subtotal + donationCents + fee, donationCents };
 }
+
+const DAY_MS = 86_400_000;
+/**
+ * Same rules as the app (mobile/src/lib/boost.ts). A pin that lasts until the event starts keeps the event on top
+ * through its end ("on top through your event"); it never runs past the end. Buying again extends an active pin.
+ */
+export function boostWindow(o: { now: number; eventStart?: number; eventEnd: number; featuredFrom?: number | null; featuredUntil?: number | null; days: number }) {
+  const active = !!o.featuredUntil && o.featuredUntil > o.now;
+  const start = active ? o.featuredUntil! : o.now;
+  const raw = start + o.days * DAY_MS;
+  const until = raw >= (o.eventStart ?? o.eventEnd) ? o.eventEnd : Math.min(raw, o.eventEnd);
+  return { from: active && o.featuredFrom ? o.featuredFrom : o.now, until };
+}
+/** True when this option buys nothing a shorter one doesn't (a shorter one already lasts until the event starts). */
+export function boostWasted(o: { now: number; eventStart?: number; eventEnd: number; featuredUntil?: number | null; days: number }) {
+  const start = o.featuredUntil && o.featuredUntil > o.now ? o.featuredUntil : o.now;
+  if (start >= o.eventEnd || o.now >= o.eventEnd) return true;
+  const reach = o.eventStart ?? o.eventEnd;
+  return Object.keys(BOOSTS).map(Number).filter((d) => d < o.days).some((d) => start + d * DAY_MS >= reach);
+}

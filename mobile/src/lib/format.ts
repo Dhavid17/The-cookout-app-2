@@ -59,3 +59,24 @@ export const uid = (p = '') => p + Math.random().toString(36).slice(2, 9) + Date
 export const ticketCode = () => 'CK-' + Math.random().toString(36).slice(2, 6).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
 
 export { isSameDay, isThisWeek };
+
+/** "just now", "6 min ago", "2 hr ago", "3 days ago" (the wording on truck cards). */
+export function sinceWords(iso: string, now = Date.now()) {
+  const m = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} hr ago`;
+  const d = Math.floor(h / 24);
+  return `${d} day${d === 1 ? '' : 's'} ago`;
+}
+
+/** "11 AM", "NOON", "6:30 PM" */
+export function shortClock(iso: string) {
+  const d = new Date(iso);
+  if (d.getHours() === 12 && d.getMinutes() === 0) return 'noon';
+  return format(d, d.getMinutes() ? 'h:mm a' : 'h a');
+}
+
+/** "0.6 mi", "12 mi" */
+export const mi = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)} mi`;

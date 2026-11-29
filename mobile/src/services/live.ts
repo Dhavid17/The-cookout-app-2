@@ -26,7 +26,7 @@ export const toEvent = (id: string, d: DocumentData): CookoutEvent => undef({
   start: d.start, end: d.end, venue: d.venue ?? { name: '', address: '', lat: 0, lng: 0 }, description: d.description ?? '',
   capacity: d.capacity ?? 0, items: d.items ?? [], isFree: !!d.isFree, isPrivate: !!d.isPrivate, donations: !!d.donations,
   status: d.status, adminNote: d.adminNote, flyer: d.flyer ?? { palette: 0, motif: 'sun' }, coverUri: d.coverUri, videoUri: d.videoUri,
-  featuredUntil: d.featuredUntil, truck: d.truck, volunteerRoles: d.volunteerRoles ?? [], rsvps: d.rsvps ?? [],
+  featuredUntil: d.featuredUntil, featuredFrom: d.featuredFrom ?? undefined, truck: d.truck, volunteerRoles: d.volunteerRoles ?? [], rsvps: d.rsvps ?? [],
   pickupSlots: d.pickupSlots ?? [], waitlistCount: d.waitlistCount ?? 0, waitlist: [], createdAt: d.createdAt ?? '', updatedAt: d.updatedAt ?? '',
 });
 

@@ -4,7 +4,7 @@ import { db, nowIso } from '../lib/core';
 import { log } from '../lib/log';
 import { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, stripe } from '../lib/stripe';
 import { fulfilOrder } from '../callable/orders';
-import { addDays } from '../lib/time';
+import { boostWindow } from '../lib/plans';
 import { notify } from '../lib/notify';
 
 /**
@@ -46,11 +46,15 @@ export const stripeWebhook = onRequest({ secrets: [STRIPE_SECRET_KEY, STRIPE_WEB
           await db.runTransaction(async (tx) => {
             const e = (await tx.get(ref)).data();
             if (!e || e.hostId !== md.uid) return;
-            const from = e.featuredUntil && new Date(e.featuredUntil) > new Date() ? new Date(e.featuredUntil) : new Date();
-            tx.update(ref, { featuredUntil: addDays(from, Number(md.days)).toISOString() });
+            const w = boostWindow({
+              now: Date.now(), eventStart: new Date(e.start).getTime(), eventEnd: new Date(e.end).getTime(), days: Number(md.days),
+              featuredFrom: e.featuredFrom ? new Date(e.featuredFrom).getTime() : null,
+              featuredUntil: e.featuredUntil ? new Date(e.featuredUntil).getTime() : null,
+            });
+            tx.update(ref, { featuredFrom: new Date(w.from).toISOString(), featuredUntil: new Date(w.until).toISOString() });
           });
           await db.doc(`orders/${pi.id}`).set({ status: 'fulfilled', updatedAt: nowIso() }, { merge: true });
-          await notify(md.uid, 'system', 'You’re featured!', `Your event is in the Featured strip for ${md.days} days.`, `/event/${md.eventId}`);
+          await notify(md.uid, 'system', 'You’re on top!', 'Your flyer is now first on Discover, through your event.', `/event/${md.eventId}`);
         }
         break;
       }

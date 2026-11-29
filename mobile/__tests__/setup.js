@@ -31,3 +31,16 @@ jest.mock(require.resolve('react-native-reanimated/src/initializers.native.ts'),
 jest.mock(require.resolve('react-native-reanimated/lib/module/initializers.native.js'), () => jest.requireActual(require.resolve('react-native-reanimated/lib/module/initializers.js')));
 jest.mock('react-native-worklets', () => require('react-native-worklets/src/mock'));
 jest.mock('expo-file-system', () => { const store = new Map(); class File { constructor(...p) { this.uri = p.map((x) => (typeof x === 'string' ? x : x.uri)).join('/'); } get exists() { return store.has(this.uri); } textSync() { return store.get(this.uri); } create() { store.set(this.uri, ''); } write(t) { store.set(this.uri, t); } delete() { store.delete(this.uri); } } return { File, Paths: { document: { uri: 'doc' } }, __store: store }; });
+// Phone location: allowed, parked near Lee + White.
+jest.mock('expo-location', () => {
+  const at = { coords: { latitude: 33.7384, longitude: -84.4178, accuracy: 5 }, timestamp: Date.now() };
+  return {
+    __esModule: true,
+    Accuracy: { Balanced: 3, High: 4 },
+    requestForegroundPermissionsAsync: jest.fn(async () => ({ status: 'granted', granted: true })),
+    getForegroundPermissionsAsync: jest.fn(async () => ({ status: 'granted', granted: true })),
+    getCurrentPositionAsync: jest.fn(async () => at),
+    getLastKnownPositionAsync: jest.fn(async () => at),
+    watchPositionAsync: jest.fn(async () => ({ remove: jest.fn() })),
+  };
+});

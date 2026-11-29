@@ -145,7 +145,7 @@ export const remote = {
     const e = useApp.getState().events.find((x) => x.id === eventId);
     const at = loc ?? e?.truck;
     if (!at) return Promise.resolve({ ok: true as const });
-    return api.setTruckLocation({ eventId, live: !!loc?.live, mode: at.mode, lat: at.lat, lng: at.lng });
+    return api.setTruckLocation({ eventId, live: !!loc?.live, mode: at.mode, lat: at.lat, lng: at.lng, ...(loc?.holdUntil ? { hold: true } : {}) });
   },
   addVolunteerRole: (eventId: string, r: Omit<VolunteerRole, 'id' | 'takenBy'>) => api.addVolunteerRole({ eventId, title: r.title, shift: r.shift, slots: r.slots }),
 

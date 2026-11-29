@@ -15,6 +15,10 @@ docs/SECURITY_AUDIT.md
 
 **Guests** — Discover feed with featured flyers and a map, search with filters (happening now, this weekend, free, under $15, nearby, hosts I follow, and diet labels: vegan, vegetarian, halal, gluten-free, dairy-free, nut-free), event pages with menus, allergen notes, promo video and live food-truck location, plate and ticket checkout (Stripe, Apple Pay, Google Pay) with **pickup time windows**, free RSVPs, ask-to-come for private events, QR tickets, **add to calendar**, **sold-out waitlist** (notified when the host adds more), **follow hosts** (notified when they post a new flyer), saved events, messages, reviews, volunteer shifts, reports and blocking.
 
+**Food trucks** — a "N trucks out now" street map (nearest first, live vs pinned, "Go there" opens the phone's maps app), a "No trucks out yet" view with who opens next, and truck pages showing **where it is now**. Hosts get **Your truck · Today**: share where the truck is (live GPS) or drop a pin; a live spot is a rolling 20-minute lease, so a truck drops off the map 20 minutes after its last update however the host leaves; **Done serving** takes it off straight away.
+
+**Pin it on top** (Android) — a one-time payment that puts a flyer first on Discover: 3, 7 or 14 days shown on a calendar, never past the event (options that would only add days after it are disabled, on the server too), "Day 3 of 7" progress and "Add days" on the host's event page.
+
 **Hosts** — guided host setup, 30-day free Platinum trial and plans, step-by-step event builder (flyer designer, cover photo, 30-second promo video, diet labels and allergens per item, pickup windows), admin review, guest list and QR door scanning, **prep schedule** (what to pack for each pickup window), **insights** (sell-through, average order, best seller, busiest pickup, saves, followers), **add more** stock in one tap, join requests, volunteer roles, live truck location, boosts, payouts.
 
 **Admins** — event review (approve, ask for changes, reject), review moderation, reports, user roles and suspension, all behind the admin claim plus two-step sign-in.
@@ -75,6 +79,8 @@ npm run build && firebase deploy --only hosting:admin
 One-time setup in Firebase: enable **Authentication → Sign-in method → Multi-factor (TOTP)** (needs Identity Platform), create a second Hosting site named `cookout-admin` (`firebase hosting:sites:create cookout-admin`), and run `node scripts/grant-admin.mjs <email>` for the first admin. After that, add team members from People → Role → Team.
 
 ## Download the Android app
+
+**Easiest, on your phone:** open `https://github.com/Dhavid17/the-cookout-app-2/releases/tag/test-build` and tap the `.apk`. That release is replaced by every build of `main` that passes the emulator check (every screen opened in light and dark mode without a crash).
 
 Every push to `main` builds an installable APK on GitHub:
 

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { db, FieldValue, nowIso, SERVICE_FEE_CENTS } from '../lib/core';
 import { requireUser } from '../lib/guards';
 import { notify } from '../lib/notify';
-import { BOOSTS, planAllows, priceOrder, type Plan } from '../lib/plans';
+import { BOOSTS, boostWasted, planAllows, priceOrder, type Plan } from '../lib/plans';
 import { rateLimit } from '../lib/rateLimit';
 import { STRIPE_SECRET_KEY, stripe } from '../lib/stripe';
 import { id, parse, text } from '../lib/validate';
@@ -100,6 +100,10 @@ export const createBoostCheckout = onCall(withStripe, async (req) => {
   const e = (await db.doc(`events/${eventId}`).get()).data();
   if (!e || e.hostId !== c.uid) throw new HttpsError('permission-denied', 'Not your event.');
   if (e.status !== 'approved') throw new HttpsError('failed-precondition', 'Only live events can be promoted.');
+  const now = Date.now();
+  if (new Date(e.end).getTime() <= now) throw new HttpsError('failed-precondition', 'This event has ended.');
+  if (boostWasted({ now, eventStart: new Date(e.start).getTime(), eventEnd: new Date(e.end).getTime(), featuredUntil: e.featuredUntil ? new Date(e.featuredUntil).getTime() : null, days }))
+    throw new HttpsError('failed-precondition', 'A shorter pin already keeps you on top through your event. Pick fewer days.');
   const customer = await stripeCustomer(c.uid);
   const [ephemeralKey, pi] = await Promise.all([
     stripe().ephemeralKeys.create({ customer }, { apiVersion: '2026-11-18.endive' }),

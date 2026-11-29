@@ -16,6 +16,7 @@ import { fullDate, money, platesLeft, relTime, timeRange, ago } from '@/lib/form
 import { directionsUrl } from '@/services/location';
 import { addToCalendar } from '@/services/calendar';
 import { DietChips, FollowButton, PromoVideo, SlotPicker } from '@/components/Extras';
+import { TruckPage } from '@/components/TruckPage';
 
 export default function EventPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -67,6 +68,9 @@ export default function EventPage() {
   };
 
   const share = () => Share.share({ message: `${e.title} — ${fullDate(e.start)}, ${timeRange(e.start, e.end)} at ${e.venue.name}. Find it on The Cookout App: https://the-cookout-92ffe.web.app/e/${e.id}` });
+
+  // Food trucks get the live "where it is now" page (private ones still go through Ask to come first).
+  if (e.category === 'Food Truck' && !gated && e.status !== 'cancelled') return <TruckPage e={e} host={host} saved={saved} toggleSave={toggleSave} share={share} />;
 
   const cta = (() => {
     if (e.status === 'cancelled') return <Button title="This event was cancelled" kind="secondary" disabled />;

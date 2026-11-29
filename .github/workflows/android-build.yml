@@ -193,6 +193,31 @@ jobs:
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with: { name: android-launch-screens, path: out/steps, retention-days: 14, if-no-files-found: ignore }
 
+  # Direct download for phones: after the emulator check passes, the newest APK replaces the "test-build" release,
+  # so https://github.com/<owner>/<repo>/releases/tag/test-build always has a plain .apk to tap (no zip, no sign-in).
+  test-release:
+    name: Publish test build (direct APK link)
+    if: github.ref == 'refs/heads/main'
+    needs: [apk, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with: { name: the-cookout-app-android, path: out }
+      - name: Replace the test-build release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          ls -la out
+          gh release delete test-build --repo "$REPO" --yes --cleanup-tag || true
+          gh release create test-build out/*.apk --repo "$REPO" --target "$SHA" --prerelease \
+            --title "Test build (latest)" \
+            --notes "Latest Android test build from main (commit ${SHA:0:7}). It passed the emulator check: every guest, host and admin screen opened in light and dark mode without a crash. Demo sign-ins: guest@cookout.app, host@cookout.app, admin@cookout.app — password cookout."
+
   release:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')

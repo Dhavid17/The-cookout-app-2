@@ -148,14 +148,16 @@ export const cancelEvent = onCall({ ...opts, secrets: [STRIPE_SECRET_KEY] }, asy
 /** Food-truck location. Only the host of a Food Truck event, only while it's on. */
 export const setTruckLocation = onCall(opts, async (req) => {
   const c = await requireUser(req);
-  await rateLimit(`truck:${c.uid}`, 120, 3600);
-  const { eventId, live, mode, lat, lng } = parse(z.object({ eventId: id, live: z.boolean(), mode: z.enum(['gps', 'pin']), lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).strict(), req.data);
+  await rateLimit(`truck:${c.uid}`, 240, 3600); // up to one update per 30 s plus check-ins
+  const { eventId, live, mode, lat, lng, hold } = parse(z.object({ eventId: id, live: z.boolean(), mode: z.enum(['gps', 'pin']), lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), hold: z.boolean().optional() }).strict(), req.data);
   const ref = db.doc(`events/${eventId}`);
   const e = (await ref.get()).data();
   if (!e || e.hostId !== c.uid) throw new HttpsError('permission-denied', 'Not your event.');
   if (e.category !== 'Food Truck' || e.status !== 'approved') throw new HttpsError('failed-precondition', 'Location sharing is for live food-truck events.');
   if (live && new Date(e.end).getTime() < Date.now()) throw new HttpsError('failed-precondition', 'This event has ended.');
-  await ref.update({ truck: { live, mode, lat, lng, updatedAt: nowIso() } });
+  // hold: the host left the live screen; their last spot stays on the map for 20 minutes.
+  const holdUntil = live && hold ? new Date(Date.now() + 20 * 60_000).toISOString() : null;
+  await ref.update({ truck: { live, mode, lat, lng, updatedAt: nowIso(), holdUntil } });
   return { ok: true };
 });
 

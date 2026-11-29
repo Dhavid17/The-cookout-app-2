@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Platform, Pressable, ScrollView, View } from 'react-native';
+import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Chip, Empty, Field, Row, Screen, Txt } from '@/components/ui';
@@ -51,9 +52,14 @@ export default function Search() {
   return (
     <Screen>
       <View style={{ paddingHorizontal: 20, paddingTop: 12, gap: 14 }}>
-        <Txt v="display">Search</Txt>
+        <Row gap={12}>
+          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/discover'))} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back">
+            <Ionicons name={Platform.OS === 'ios' ? 'chevron-back' : 'arrow-back'} size={26} color={c.ink} />
+          </Pressable>
+          <Txt v="display">Search</Txt>
+        </Row>
         <Field
-          value={q} onChangeText={setQ} placeholder="Dish, place, street or host" returnKeyType="search" autoCorrect={false}
+          value={q} onChangeText={setQ} placeholder="Dish, place, street or host" returnKeyType="search" autoCorrect={false} autoFocus
           right={q ? <Pressable onPress={() => setQ('')} hitSlop={10} accessibilityLabel="Clear search"><Ionicons name="close-circle" size={20} color={c.muted} /></Pressable> : <Ionicons name="search" size={20} color={c.muted} />}
         />
       </View>

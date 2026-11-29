@@ -1,16 +1,20 @@
 import React, { useState } from 'react';
-import { Platform, ScrollView, Share, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { format } from 'date-fns';
 import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar, Button, Card, Chip, Empty, Field, Header, IconBtn, Pill, PressableScale, Row, Screen, Stat, Txt, tap } from '@/components/ui';
 import { Flyer } from '@/components/Flyer';
-import { ConfirmSheet, Sheet } from '@/components/Sheet';
+import { ConfirmSheet, Sheet, SheetAction } from '@/components/Sheet';
+import { Body, Headline, Kicker, OnTopCard, OnTopStamp, Pill as PosterPill, POSTER, PosterBar, RoundIcon, usePoster } from '@/components/poster';
+import { boostProgress } from '@/lib/boost';
 import { statusPill } from '@/components/HostDashboard';
 import { LiveDot } from '@/components/motion';
-import { isFeatured, planAllows, useApp, useEvent, useMe } from '@/store/app';
+import { BOOST_OPTIONS, isFeatured, isTruckOut, planAllows, useApp, useEvent, useMe } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
-import { clock, fullDate, money2, relTime, revenue, sold, timeRange, ago } from '@/lib/format';
+import { clock, fullDate, money2, relTime, revenue, shortClock, sinceWords, sold, timeRange, ago } from '@/lib/format';
 
 type Tab = 'overview' | 'prep' | 'insights' | 'guests' | 'requests' | 'volunteers' | 'orders';
 
@@ -28,6 +32,10 @@ export default function ManageEvent() {
   const [showSubmitted, setShowSubmitted] = useState(submitted === '1');
   const [restockId, setRestockId] = useState<string | null>(null);
   const [restockQty, setRestockQty] = useState('20');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const P = usePoster('white');
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const saves = useApp((s) => Object.values(s.saved).filter((l) => l.includes(id ?? '')).length);
   const followers = useApp((s) => s.users.filter((u) => u.following?.includes(s.meId ?? '')).length);
   const tickets = useApp((s) => s.tickets.filter((t) => t.eventId === id));
@@ -61,31 +69,86 @@ export default function ManageEvent() {
     </Card>
   );
 
+  const featured = isFeatured(e);
+  const live = e.status === 'approved' && !ended;
+  const pinProgress = featured ? boostProgress(Date.now(), new Date(e.featuredFrom ?? e.createdAt).getTime(), new Date(e.featuredUntil!).getTime()) : null;
+  const pinThroughEvent = featured && new Date(e.featuredUntil!).getTime() >= new Date(e.end).getTime() - 60_000;
+  const totalPlates = e.items.reduce((a, i) => a + i.qty, 0);
+  const cheapestBoost = Math.min(...BOOST_OPTIONS.map((o) => o.price));
+  const truckOut = isTruckOut(e);
+  const kicker = `${(e.venue.name || 'Venue TBA').split(/[,·]/)[0]} · ${format(new Date(e.start), 'EEE, MMM d')} · ${shortClock(e.start)} to ${shortClock(e.end)}`;
+
   return (
-    <Screen>
-      <Header title={e.title} sub={`${fullDate(e.start)} · ${timeRange(e.start, e.end)}`} right={<IconBtn name="eye-outline" label="View event page" onPress={() => router.push(`/event/${e.id}`)} />} />
-      <ScrollView contentContainerStyle={{ paddingBottom: 60 }}>
-        <View style={{ paddingHorizontal: 20, gap: 14 }}>
-          <Row gap={14}>
-            <Flyer event={e} width={92} height={120} compact />
-            <View style={{ flex: 1, gap: 8 }}>
-              <Row gap={6} style={{ flexWrap: 'wrap' }}>{statusPill(e.status)}{isFeatured(e) && <Pill tone="gold" icon="sparkles" label="Featured" />}{e.truck?.live && <Row gap={4}><LiveDot size={7} /><Txt v="small">Live GPS</Txt></Row>}</Row>
-              {e.adminNote && e.status !== 'approved' && <Txt v="small" color={c.accent}>{e.adminNote}</Txt>}
-              <Row gap={8} style={{ flexWrap: 'wrap' }}>
-                {e.status === 'approved' && !ended && <Button small kind="ink" title="Scan guests" icon="scan-outline" onPress={() => router.push(`/hosting/scan/${e.id}`)} />}
-                {e.status !== 'cancelled' && !ended && <Button small kind="secondary" title="Edit" icon="create-outline" onPress={() => router.push(`/hosting/create?id=${e.id}`)} />}
-              </Row>
+    <View style={{ flex: 1, backgroundColor: P.bg }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + (live ? 120 : 40) }}>
+        <PosterBar title="Your event" color={P.ink} right={<RoundIcon name={Platform.OS === 'ios' ? 'ellipsis-horizontal' : 'ellipsis-vertical'} color={P.ink} onPress={() => setMenuOpen(true)} label="More" />} />
+        <View style={{ paddingHorizontal: 20, gap: 8 }}>
+          <Kicker color={P.muted} size={12}>{kicker}</Kicker>
+          <Headline color={P.ink} size={64}>{e.title}</Headline>
+          <Row gap={6} style={{ flexWrap: 'wrap' }}>{e.status !== 'approved' && statusPill(e.status)}{ended && <Pill tone="soft" label="Ended" />}</Row>
+          {e.adminNote && e.status !== 'approved' && <Txt v="small" color={c.accent}>{e.adminNote}</Txt>}
+          <View style={{ flexDirection: 'row', gap: 44, marginTop: 6 }}>
+            <View>
+              <Headline color={P.ink} size={68}>{e.items.length ? sold(e) : e.rsvps.length}</Headline>
+              <Body color={P.muted} size={15}>{e.items.length ? `of ${totalPlates} plates sold` : `of ${e.capacity} going`}</Body>
             </View>
-          </Row>
-          {e.status !== 'cancelled' && !ended && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              {e.category === 'Food Truck' && <Chip icon="radio-outline" label={e.truck?.live ? 'Sharing location' : 'Share live location'} active={e.truck?.live} onPress={() => router.push(`/hosting/live/${e.id}`)} />}
-              {Platform.OS !== 'ios' && e.status === 'approved' && <Chip icon="rocket-outline" label={isFeatured(e) ? 'Boost active' : 'Promote'} onPress={() => router.push(`/hosting/promote/${e.id}`)} />}
-              <Chip icon="share-outline" label="Share" onPress={() => Share.share({ message: `Come through! ${e.title} — https://the-cookout-92ffe.web.app/e/${e.id}` })} />
-              <Chip icon="close-circle-outline" label="Cancel event" onPress={() => setCancelOpen(true)} />
-            </ScrollView>
+            {e.items.length > 0 && (
+              <View>
+                <Headline color={P.ink} size={68}>${revenue(e).toFixed(0)}</Headline>
+                <Body color={P.muted} size={15}>in sales</Body>
+              </View>
+            )}
+          </View>
+        </View>
+
+        <View style={{ padding: 20, gap: 14 }}>
+          {e.category === 'Food Truck' && !ended && e.status === 'approved' && (
+            <Pressable onPress={() => router.push(`/hosting/live/${e.id}`)} accessibilityRole="button"
+              style={{ borderWidth: 2, borderColor: P.ink, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              {truckOut ? <LiveDot size={11} color={POSTER.hot} /> : <Ionicons name="radio-outline" size={22} color={P.ink} />}
+              <View style={{ flex: 1 }}>
+                <Body color={P.ink} bold size={17}>{truckOut ? 'You’re on the map' : 'Show people where you are'}</Body>
+                <Body color={P.muted} size={14}>{truckOut ? `${e.truck!.mode === 'gps' ? 'Live' : 'Pinned'} · updated ${sinceWords(e.truck!.updatedAt)}` : 'Share where the truck is, or drop a pin'}</Body>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={P.ink} />
+            </Pressable>
+          )}
+          {featured && pinProgress && (
+            <View style={{ borderWidth: 2, borderColor: P.ink, padding: 16, gap: 14 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                <OnTopStamp size={64} rotate={-8} />
+                <View style={{ flex: 1 }}>
+                  <Body color={P.ink} bold size={18}>On top of Discover</Body>
+                  <Body color={P.muted} size={15}>Day {pinProgress.day} of {pinProgress.total}{pinThroughEvent ? ' · through your event' : ''}</Body>
+                </View>
+              </View>
+              <View accessibilityLabel={`${Math.round(pinProgress.fraction * 100)} percent done`} style={{ height: 14, borderWidth: 2, borderColor: P.ink, backgroundColor: POSTER.pink, flexDirection: 'row' }}>
+                <View style={{ width: `${pinProgress.fraction * 100}%`, backgroundColor: P.ink }} />
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <Body color={P.muted} size={15}>Ends {format(new Date(e.featuredUntil!), 'EEE d')} at {format(new Date(e.featuredUntil!), 'h a')}</Body>
+                {Platform.OS !== 'ios' && live && !pinThroughEvent && <PosterPill small accent={P.bg} ink={P.ink} title="Add days" onPress={() => router.push(`/hosting/promote/${e.id}`)} />}
+              </View>
+            </View>
+          )}
+          {!featured && live && Platform.OS !== 'ios' && (
+            <View style={{ borderWidth: 2, borderColor: POSTER.ink, backgroundColor: POSTER.pink, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Body color={POSTER.ink} bold size={18}>Put your flyer on top of Discover</Body>
+                <Body color={POSTER.ink} size={14}>From ${cheapestBoost.toFixed(2)}, once</Body>
+              </View>
+              <PosterPill small title="Pick days" onPress={() => router.push(`/hosting/promote/${e.id}`)} />
+            </View>
           )}
         </View>
+
+        {e.status !== 'cancelled' && (
+          <View style={{ backgroundColor: POSTER.pink, borderTopWidth: 2, borderBottomWidth: 2, borderColor: POSTER.ink, padding: 20, gap: 12 }}>
+            <Kicker color={POSTER.ink} size={12}>What guests see</Kicker>
+            <OnTopCard event={e} width={Math.min(width - 40, 440)} stamp={featured} onPress={() => router.push(`/event/${e.id}`)} />
+            <Body color={POSTER.ink} size={15}>{featured ? 'First on Discover, for everyone browsing.' : 'How your flyer shows up on Discover. Tap to see the full page.'}</Body>
+          </View>
+        )}
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 8, paddingVertical: 16 }}>
           {TABS.map((t) => <Chip key={t.key} label={t.badge ? `${t.label} · ${t.badge}` : t.label} active={tab === t.key} onPress={() => setTab(t.key)} />)}
@@ -266,6 +329,18 @@ export default function ManageEvent() {
         </Animated.View>
       </ScrollView>
 
+      {live && (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 12, paddingHorizontal: 20, paddingTop: 14, paddingBottom: insets.bottom + 14, backgroundColor: P.bg, borderTopWidth: 2, borderColor: P.ink }}>
+          <PosterPill kind="outline" ink={P.ink} style={{ flex: 1, paddingHorizontal: 8 }} title="Edit event" onPress={() => router.push(`/hosting/create?id=${e.id}`)} />
+          <PosterPill kind="ink" accent={P.bg} ink={P.ink} style={{ flex: 1, paddingHorizontal: 8 }} title="Check people in" onPress={() => router.push(`/hosting/scan/${e.id}`)} />
+        </View>
+      )}
+
+      <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={e.title}>
+        <SheetAction icon="eye-outline" label="See the event page" onPress={() => { setMenuOpen(false); router.push(`/event/${e.id}`); }} />
+        <SheetAction icon="share-outline" label="Share" onPress={() => { setMenuOpen(false); void Share.share({ message: `Come through! ${e.title} — https://the-cookout-92ffe.web.app/e/${e.id}` }); }} />
+        {e.status !== 'cancelled' && !ended && <SheetAction icon="close-circle-outline" label="Cancel event" danger onPress={() => { setMenuOpen(false); setCancelOpen(true); }} />}
+      </Sheet>
       <ConfirmSheet visible={cancelOpen} onClose={() => setCancelOpen(false)} danger title="Cancel this event?" body={`Everyone with a ticket or RSVP gets notified${e.items.length ? ' and paid plates are refunded automatically' : ''}. This can’t be undone.`} confirm="Cancel event" onConfirm={() => { useApp.getState().cancelEvent(e.id); tap('warning'); }} />
       <Sheet visible={roleOpen} onClose={() => setRoleOpen(false)} title="New volunteer role">
         <Field label="Role" value={roleTitle} onChangeText={setRoleTitle} placeholder="e.g. Fry station" />
@@ -287,6 +362,6 @@ export default function ManageEvent() {
         </Animated.View>
         <Button title="Got it" kind="ink" onPress={() => setShowSubmitted(false)} />
       </Sheet>
-    </Screen>
+    </View>
   );
 }

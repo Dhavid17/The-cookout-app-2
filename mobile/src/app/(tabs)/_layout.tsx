@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, View, Text } from 'react-native';
+import { Platform, Pressable, View, Text } from 'react-native';
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/tabs';
 import type { BottomTabBarProps } from 'expo-router/tabs';
@@ -8,20 +8,23 @@ import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated'
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useApp, useMe } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
-import { fonts, palette } from '@/theme/tokens';
-import { BrandGradient, tap } from '@/components/ui';
+import { fonts } from '@/theme/tokens';
+import { tap } from '@/components/ui';
 import { useTourTarget } from '@/components/Tour';
 
 type IconName = keyof typeof Ionicons.glyphMap;
+/** Discover · Tickets (Host / Admin for those accounts) · Inbox · You. Search lives on Discover's search button. */
 const META: Record<string, { label: string; icon: IconName; active: IconName }> = {
-  discover: { label: 'Discover', icon: 'compass-outline', active: 'compass' },
-  search: { label: 'Search', icon: 'search-outline', active: 'search' },
+  discover: { label: 'Discover', icon: 'newspaper-outline', active: 'newspaper' },
   tickets: { label: 'Tickets', icon: 'ticket-outline', active: 'ticket' },
   hostboard: { label: 'Host', icon: 'flame-outline', active: 'flame' },
   console: { label: 'Admin', icon: 'shield-checkmark-outline', active: 'shield-checkmark' },
-  inbox: { label: 'Inbox', icon: 'chatbubbles-outline', active: 'chatbubbles' },
-  me: { label: 'Me', icon: 'person-circle-outline', active: 'person-circle' },
+  inbox: { label: 'Inbox', icon: 'chatbox-outline', active: 'chatbox' },
+  me: { label: 'You', icon: 'person-outline', active: 'person' },
 };
+const INK = '#170E11';
+const PINK = '#F3589C';
+const DIM = 'rgba(255,231,244,0.82)';
 const CENTER = ['tickets', 'hostboard', 'console'];
 
 function TabBar({ state, emitter, navigateToTab, center }: BottomTabBarProps & { center: string }) {
@@ -32,47 +35,47 @@ function TabBar({ state, emitter, navigateToTab, center }: BottomTabBarProps & {
   const meId = useApp((s) => s.meId);
   const unread = useApp((s) => s.threads.filter((t) => t.members.includes(meId ?? '') && t.messages.length && t.messages[t.messages.length - 1].from !== meId && (t.readBy[meId ?? ''] ?? '') < t.messages[t.messages.length - 1].at).length);
   const routes = state.routes.filter((r) => META[r.name] && (!CENTER.includes(r.name) || r.name === center));
+  const ios = Platform.OS === 'ios';
   return (
-    <View style={{ position: 'absolute', left: 14, right: 14, bottom: Math.max(insets.bottom, 12) + 2 }} pointerEvents="box-none">
-      <View ref={tourRef} collapsable={false} style={{ flexDirection: 'row', backgroundColor: c.tabBar, borderRadius: 30, height: 68, alignItems: 'center', paddingHorizontal: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 14 }}>
+    <View pointerEvents="box-none" style={ios
+      ? { position: 'absolute', left: 16, right: 16, bottom: Math.max(insets.bottom, 12) }
+      : { position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+      <View ref={tourRef} collapsable={false} style={[
+        { flexDirection: 'row', backgroundColor: INK, alignItems: 'center' },
+        ios
+          ? { borderRadius: 34, height: 72, paddingHorizontal: 6, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } }
+          : { height: 80 + insets.bottom, paddingBottom: insets.bottom, borderTopLeftRadius: Platform.OS === 'android' ? 0 : 0, elevation: 12 },
+      ]}>
         {routes.map((r) => {
           const focused = state.routes[state.index]?.key === r.key;
           const m = META[r.name];
-          const center = CENTER.includes(r.name);
           const onPress = () => {
             tap();
             const e = emitter.emit({ type: 'tabPress', target: r.key, canPreventDefault: true });
             if (!focused && !e.defaultPrevented) navigateToTab(r.key);
           };
-          if (center) {
-            return (
-              <Pressable key={r.key} onPress={onPress} style={{ flex: 1, alignItems: 'center' }} accessibilityRole="tab" accessibilityLabel={m.label} accessibilityState={{ selected: focused }}>
-                <View ref={centerRef} collapsable={false} style={{ width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', marginTop: -26, borderWidth: 4, borderColor: c.bg, overflow: 'hidden', transform: [{ rotate: focused ? '0deg' : '-8deg' }] }}>
-                  <BrandGradient />
-                  <Ionicons name={focused ? m.active : m.icon} size={26} color={palette.cream} />
-                </View>
-                <Text style={{ color: focused ? palette.cream : 'rgba(244,236,223,0.55)', fontFamily: fonts.bodyMedium, fontSize: 10.5, marginTop: 2 }}>{m.label}</Text>
-              </Pressable>
-            );
-          }
-          return <TabItem key={r.key} focused={focused} m={m} onPress={onPress} badge={r.name === 'inbox' ? unread : 0} />;
+          return (
+            <View key={r.key} style={{ flex: 1 }} ref={CENTER.includes(r.name) ? centerRef : undefined} collapsable={false}>
+              <TabItem focused={focused} m={m} onPress={onPress} badge={r.name === 'inbox' ? unread : 0} pill={!ios} />
+            </View>
+          );
         })}
       </View>
     </View>
   );
 }
 
-function TabItem({ focused, m, onPress, badge }: { focused: boolean; m: (typeof META)[string]; onPress: () => void; badge: number }) {
-  const a = useAnimatedStyle(() => ({ transform: [{ translateY: withSpring(focused ? -3 : 0, { damping: 14 }) }, { scale: withSpring(focused ? 1.08 : 1) }] }), [focused]);
-  const dot = useAnimatedStyle(() => ({ opacity: withSpring(focused ? 1 : 0), transform: [{ scale: withSpring(focused ? 1 : 0) }] }), [focused]);
+function TabItem({ focused, m, onPress, badge, pill }: { focused: boolean; m: (typeof META)[string]; onPress: () => void; badge: number; pill: boolean }) {
+  const a = useAnimatedStyle(() => ({ transform: [{ scale: withSpring(focused ? 1.04 : 1, { damping: 14 }) }] }), [focused]);
   return (
-    <Pressable onPress={onPress} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', height: 68 }} accessibilityRole="tab" accessibilityLabel={m.label} accessibilityState={{ selected: focused }}>
+    <Pressable onPress={onPress} style={{ alignItems: 'center', justifyContent: 'center', height: pill ? 80 : 72 }} accessibilityRole="tab" accessibilityLabel={badge ? `${m.label}, ${badge} unread` : m.label} accessibilityState={{ selected: focused }}>
       <Animated.View style={[{ alignItems: 'center' }, a]}>
-        <Ionicons name={focused ? m.active : m.icon} size={23} color={focused ? palette.mustard : 'rgba(244,236,223,0.6)'} />
-        <Text style={{ color: focused ? palette.cream : 'rgba(244,236,223,0.55)', fontFamily: fonts.bodyMedium, fontSize: 10.5, marginTop: 2 }}>{m.label}</Text>
-        {badge > 0 && <View style={{ position: 'absolute', top: -3, right: -6, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: palette.ember, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: palette.cream, fontSize: 9.5, fontFamily: fonts.bodySemi }}>{badge}</Text></View>}
+        <View style={{ width: pill ? 64 : 34, height: pill ? 34 : 28, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: pill && focused ? PINK : 'transparent' }}>
+          <Ionicons name={focused ? m.active : m.icon} size={24} color={focused ? (pill ? INK : PINK) : DIM} />
+        </View>
+        <Text style={{ color: focused ? PINK : DIM, fontFamily: fonts.bodyMedium, fontSize: 13, marginTop: 4 }}>{m.label}</Text>
+        {badge > 0 && <View style={{ position: 'absolute', top: -2, right: pill ? 6 : -4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: PINK, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}><Text style={{ color: INK, fontSize: 10.5, fontFamily: fonts.bodySemi }}>{badge}</Text></View>}
       </Animated.View>
-      <Animated.View style={[{ position: 'absolute', bottom: 7, width: 4, height: 4, borderRadius: 2, backgroundColor: palette.mustard }, dot]} />
     </Pressable>
   );
 }
@@ -87,7 +90,6 @@ export default function TabsLayout() {
   return (
     <Tabs tabBar={(p) => <TabBar {...p} center={center} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg }, animation: 'shift' }}>
       <Tabs.Screen name="discover" />
-      <Tabs.Screen name="search" />
       <Tabs.Screen name="tickets" options={{ href: center === 'tickets' ? undefined : null }} />
       <Tabs.Screen name="hostboard" options={{ href: center === 'hostboard' ? undefined : null }} />
       <Tabs.Screen name="console" options={{ href: center === 'console' ? undefined : null }} />

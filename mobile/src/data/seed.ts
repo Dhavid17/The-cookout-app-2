@@ -2,11 +2,13 @@ import { addDays, addHours, setHours, setMinutes, startOfDay, nextSaturday, next
 import { LIVE } from '@/services/config';
 import type { AppNotification, CookoutEvent, JoinRequest, Report, Review, Thread, Ticket, User } from './types';
 
-export const DEFAULT_CENTER = { lat: 33.749, lng: -84.388 }; // Atlanta, GA
+export const DEFAULT_CENTER = { lat: 33.7365, lng: -84.4125 }; // West End, Atlanta, GA (used when location is off)
 
 const now = new Date();
 const at = (d: Date, h: number, m = 0) => setMinutes(setHours(startOfDay(d), h), m).toISOString();
 const plus = (iso: string, h: number) => addHours(new Date(iso), h).toISOString();
+/** Now, rounded to the half hour, plus h hours: demo trucks keep tidy times like 11:30 AM to 6 PM. */
+const half = (h: number) => { const d = new Date(now); d.setMinutes(d.getMinutes() < 30 ? 0 : 30, 0, 0); return addHours(d, h).toISOString(); };
 const ago = (days: number) => addDays(now, -days).toISOString();
 
 const notif = { messages: true, eventChanges: true, nearby: true, requests: true };
@@ -14,10 +16,13 @@ const notif = { messages: true, eventChanges: true, nearby: true, requests: true
 const DEMO_PW = LIVE ? undefined : 'cookout';
 
 export const seedUsers: User[] = [
+  { id: 'u_wing', name: "Wing Daddy's", email: 'wings@cookout.app', password: DEMO_PW, bio: 'Lemon pepper wet, every day.', role: 'host', interests: ['Food trucks'], area: 'Westview', notif, plan: 'gold', hostType: 'commercial', stripeConnected: true, blocked: [], joinedAt: ago(90) },
+  { id: 'u_bayou', name: 'Bayou Bowl', email: 'bayou@cookout.app', password: DEMO_PW, bio: 'Gumbo, étouffée and red beans out of a 1979 step van.', role: 'host', interests: ['Food trucks'], area: 'Edgewood', notif, plan: 'gold', hostType: 'commercial', stripeConnected: true, blocked: [], joinedAt: ago(120) },
+  { id: 'u_halal', name: 'Halal Grill', email: 'halal@cookout.app', password: DEMO_PW, bio: 'Chicken and lamb over rice, white sauce on everything.', role: 'host', interests: ['Food trucks'], area: 'West End', notif, plan: 'gold', hostType: 'commercial', stripeConnected: true, blocked: [], joinedAt: ago(200) },
   { id: 'u_guest', name: 'Jordan Ellis', email: 'guest@cookout.app', password: DEMO_PW, role: 'guest', interests: ['Food', 'Music', 'Food trucks'], area: 'West End, Atlanta', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], following: ['u_dee', 'u_smoke'], joinedAt: ago(40) },
   { id: 'u_dee', name: "Mama Dee's Kitchen", email: 'host@cookout.app', password: DEMO_PW, bio: 'Soul food plates out of my backyard since 2011. Oxtails on Saturdays, fish on Fridays.', role: 'host', interests: ['Food', 'Family'], area: 'Southwest Atlanta', notif, plan: 'gold', hostType: 'individual', stripeConnected: true, blocked: [], joinedAt: ago(300) },
   { id: 'u_zion', name: 'Greater Mt. Zion Church', email: 'zion@cookout.app', password: DEMO_PW, bio: 'Fish fries, fellowship and fundraisers for our youth choir.', role: 'host', interests: ['Church', 'Fundraisers'], area: 'Vine City', notif, plan: 'platinum', hostType: 'group', groupName: 'Greater Mt. Zion', stripeConnected: true, blocked: [], joinedAt: ago(200) },
-  { id: 'u_smoke', name: 'Smoke Signal BBQ', email: 'smoke@cookout.app', password: DEMO_PW, bio: 'Texas-style brisket on wheels. Follow the smoke.', role: 'host', interests: ['Food trucks'], area: 'Old Fourth Ward', notif, plan: 'gold', hostType: 'commercial', stripeConnected: true, blocked: [], joinedAt: ago(150) },
+  { id: 'u_smoke', name: 'Smoke Ring BBQ', email: 'smoke@cookout.app', password: DEMO_PW, bio: 'Texas-style brisket on wheels. Follow the smoke.', role: 'host', interests: ['Food trucks'], area: 'Old Fourth Ward', notif, plan: 'gold', hostType: 'commercial', stripeConnected: true, blocked: [], joinedAt: ago(150) },
   { id: 'u_rec', name: 'Westside Rec League', email: 'rec@cookout.app', password: DEMO_PW, bio: 'Pickup games, field days and the best hot dogs in the county.', role: 'host', interests: ['Sports'], area: 'Adair Park', notif, plan: 'silver', hostType: 'group', stripeConnected: false, blocked: [], joinedAt: ago(120) },
   { id: 'u_kool', name: 'DJ Kool Breeze', email: 'kool@cookout.app', password: DEMO_PW, bio: 'Old school, new school, block party school.', role: 'host', interests: ['Music', 'Dancing'], area: 'East Point', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], joinedAt: ago(90) },
   { id: 'u_admin', name: 'Cookout Team', email: 'admin@cookout.app', password: DEMO_PW, role: 'admin', interests: [], area: 'HQ', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], joinedAt: ago(400) },
@@ -43,6 +48,8 @@ export const seedEvents: CookoutEvent[] = [
       { id: 'i3', name: 'Pound cake slice', kind: 'plate', price: 5, qty: 60, sold: 22, tags: ['vegetarian'], allergens: 'Eggs, milk, wheat' },
     ],
     isFree: false, flyer: { palette: 0, motif: 'sun' },
+    // On top of Discover, through the event.
+    featuredFrom: ago(2), featuredUntil: at(sat, 17),
     pickupSlots: [
       { id: 's1', start: at(sat, 12), capacity: 25, taken: 21 },
       { id: 's2', start: at(sat, 13), capacity: 25, taken: 17 },
@@ -67,17 +74,63 @@ export const seedEvents: CookoutEvent[] = [
       { id: 'v3', title: 'Cash & greeting', shift: '4:00 – 8:00 PM', slots: 2, takenBy: ['u_tasha'] },
     ],
   },
+  // Food trucks out right now (times are relative so the demo always has trucks on the map).
   {
-    ...base, id: 'e_brisket', hostId: 'u_smoke', title: 'Brisket at the Beltline', tagline: 'Truck parked till sold out', category: 'Food Truck',
-    start: at(now, 11), end: at(now, 21),
-    venue: { name: 'Beltline Eastside Trail', address: 'Irwin St NE & Beltline, Atlanta, GA', lat: 33.7586, lng: -84.3640 },
-    description: '14-hour post oak brisket, burnt ends, mac and cheese and banana pudding. We post our exact spot on the live map.',
+    ...base, id: 'e_brisket', hostId: 'u_smoke', title: 'Ribs at Lee + White', tagline: 'Half slab, slaw, white bread', category: 'Food Truck',
+    start: half(-1.5), end: half(6),
+    venue: { name: 'Lee + White', address: '1000 White St SW, Atlanta, GA', lat: 33.7384, lng: -84.4178 },
+    description: 'Rib plates from $14. Half slab, slaw, white bread. We post our exact spot on the live map, so follow the smoke.',
     items: [
-      { id: 'i1', name: 'Brisket plate', kind: 'plate', price: 19, qty: 120, sold: 77, tags: ['gluten-free'], allergens: 'Milk (mac and cheese)' },
+      { id: 'i1', name: 'Rib plate', description: 'Half slab, slaw, white bread', kind: 'plate', price: 14, qty: 120, sold: 77, tags: ['dairy-free'] },
       { id: 'i2', name: 'Burnt ends cup', kind: 'plate', price: 12, qty: 60, sold: 41, tags: ['gluten-free', 'dairy-free', 'spicy'] },
     ],
     isFree: false, flyer: { palette: 3, motif: 'flame' },
-    truck: { live: true, mode: 'gps', lat: 33.7591, lng: -84.3634, updatedAt: new Date().toISOString() },
+    truck: { live: true, mode: 'gps', lat: 33.7391, lng: -84.4162, updatedAt: new Date(Date.now() - 2 * 60_000).toISOString() },
+  },
+  {
+    ...base, id: 'e_wings', hostId: 'u_wing', title: 'Wing night at the pool', tagline: 'Lemon pepper wet', category: 'Food Truck',
+    start: half(-2), end: half(5),
+    venue: { name: 'Westview Park pool', address: '1580 Westview Dr SW, Atlanta, GA', lat: 33.7465, lng: -84.4300 },
+    description: 'Ten wings and fries. Flats or drums, your call.',
+    items: [{ id: 'i1', name: '10 wings + fries', kind: 'plate', price: 11, qty: 150, sold: 63, tags: ['dairy-free'] }],
+    isFree: false, flyer: { palette: 1, motif: 'flame' },
+    truck: { live: true, mode: 'pin', lat: 33.7465, lng: -84.4300, updatedAt: new Date(Date.now() - 50 * 60_000).toISOString() },
+  },
+  {
+    ...base, id: 'e_gumbo', hostId: 'u_bayou', title: 'Gumbo & zydeco', tagline: 'Chicken & andouille', category: 'Food Truck',
+    start: half(-1), end: half(4),
+    venue: { name: 'Edgewood Ave', address: '480 Edgewood Ave SE, Atlanta, GA', lat: 33.7543, lng: -84.3707 },
+    description: 'Chicken and andouille gumbo, potato salad on the side the right way.',
+    items: [{ id: 'i1', name: 'Gumbo bowl', kind: 'plate', price: 13, qty: 100, sold: 38, tags: ['dairy-free'] }],
+    isFree: false, flyer: { palette: 2, motif: 'wave' },
+    truck: { live: true, mode: 'gps', lat: 33.7546, lng: -84.3712, updatedAt: new Date(Date.now() - 6 * 60_000).toISOString() },
+  },
+  {
+    ...base, id: 'e_halal', hostId: 'u_halal', title: 'Lunch on Ralph David', tagline: 'Chicken & lamb over rice', category: 'Food Truck',
+    start: half(-3), end: half(3),
+    venue: { name: 'RDA & Lawton', address: '870 Ralph David Abernathy Blvd SW, Atlanta, GA', lat: 33.7362, lng: -84.4235 },
+    description: 'Chicken, lamb or combo over rice. White sauce and hot sauce on the side.',
+    items: [{ id: 'i1', name: 'Combo over rice', kind: 'plate', price: 12, qty: 120, sold: 70, tags: ['halal', 'dairy-free'] }],
+    isFree: false, flyer: { palette: 4, motif: 'checker' },
+    truck: { live: true, mode: 'pin', lat: 33.7362, lng: -84.4235, updatedAt: new Date(Date.now() - 120 * 60_000).toISOString() },
+  },
+  {
+    ...base, id: 'e_winterfry', hostId: 'u_zion', title: 'Winter Fish Fry', tagline: 'Youth choir fundraiser', category: 'Fundraiser',
+    start: at(addDays(sat, 7), 12), end: at(addDays(sat, 7), 16),
+    venue: { name: 'Mt. Zion fellowship hall', address: '2910 Main St, East Point, GA', lat: 33.6796, lng: -84.4394 },
+    description: 'Whiting and catfish, spaghetti, coleslaw and white bread. Every plate sends the youth choir to state.',
+    items: [{ id: 'i1', name: 'Fish plate', kind: 'plate', price: 8, qty: 150, sold: 96, tags: ['dairy-free'], allergens: 'Fish, wheat' }],
+    isFree: false, donations: true, flyer: { palette: 4, motif: 'wave' },
+    featuredFrom: ago(2), featuredUntil: at(addDays(sat, 7), 16),
+  },
+  // Coming out later today.
+  {
+    ...base, id: 'e_deetruck', hostId: 'u_dee', title: "Mama Dee's on wheels", tagline: 'Wings, catfish, mac', category: 'Food Truck',
+    start: half(1), end: half(7),
+    venue: { name: 'West End Mall lot', address: '850 Oak St SW, Atlanta, GA', lat: 33.7375, lng: -84.4195 },
+    description: 'The backyard plates, now on wheels. Catfish, wings, mac and cheese.',
+    items: [{ id: 'i1', name: 'Catfish plate', kind: 'plate', price: 15, qty: 80, sold: 0, tags: ['dairy-free'], allergens: 'Fish, wheat' }],
+    isFree: false, flyer: { palette: 0, motif: 'sun' },
   },
   {
     ...base, id: 'e_tacos', hostId: 'u_smoke', title: 'Taco Tuesday Takeover', category: 'Food Truck',

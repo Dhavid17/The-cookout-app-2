@@ -48,7 +48,7 @@ test.each(['guest', 'host', 'admin'])('first launch → intro → sign in as %s 
   healthy();
   await tick(180_000); // reminders, push registration, countdowns, live dots, tours
   healthy();
-  for (const tab of ['Search', 'Inbox', 'Me']) { await tap(tab); healthy(); }
+  for (const tab of ['Inbox', 'You']) { await tap(tab); healthy(); }
   app.unmount();
 });
 

@@ -50,6 +50,7 @@ function Shell() {
         <Stack.Screen name="report" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="review/[eventId]" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="hosting/scan/[id]" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="hosting/promote/[id]" options={{ presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: { backgroundColor: 'transparent' } }} />
       </Stack>
       <Toast />
       <CrashReport />

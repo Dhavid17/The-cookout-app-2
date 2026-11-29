@@ -10,6 +10,7 @@ import { shallow } from 'zustand/shallow';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { SERVICE_FEE, ticketCode, uid } from '@/lib/format';
 import * as seed from '@/data/seed';
+import { boostWindow } from '@/lib/boost';
 import { LIVE } from '@/services/config';
 import { remote, run } from '@/services/remote';
 import { cancelAllReminders, cancelEventReminders, disablePushForAccount, localAlert, scheduleEventReminders } from '@/services/notifications';
@@ -583,7 +584,13 @@ export const useApp = createWithEqualityFn<State & Actions>()(
         },
 
         // Live: the Stripe webhook sets featuredUntil after the boost payment clears; this is the optimistic view.
-        promote: (eventId, days) => patchEvent(eventId, (e) => ({ ...e, featuredUntil: addDays(new Date(), days).toISOString() })),
+        promote: (eventId, days) => patchEvent(eventId, (e) => {
+          const w = boostWindow({
+            now: Date.now(), days, eventStart: new Date(e.start).getTime(), eventEnd: new Date(e.end).getTime(),
+            featuredFrom: e.featuredFrom ? new Date(e.featuredFrom).getTime() : null, featuredUntil: e.featuredUntil ? new Date(e.featuredUntil).getTime() : null,
+          });
+          return { ...e, featuredFrom: new Date(w.from).toISOString(), featuredUntil: new Date(w.until).toISOString() };
+        }),
         setTruck: (eventId, loc) => {
           if (LIVE) void run(remote.setTruck(eventId, loc));
           patchEvent(eventId, (e) => ({ ...e, truck: loc ?? (e.truck ? { ...e.truck, live: false } : undefined) }));
@@ -664,6 +671,18 @@ export const useUser = (id?: string) => useApp((s) => s.users.find((u) => u.id =
 export const useEvent = (id?: string) => useApp((s) => s.events.find((e) => e.id === id));
 export const isLive = (e: CookoutEvent) => e.status === 'approved' && new Date(e.end).getTime() > Date.now();
 export const isFeatured = (e: CookoutEvent) => !!e.featuredUntil && new Date(e.featuredUntil).getTime() > Date.now();
+/**
+ * A food truck showing on the map right now: the host is sharing its spot (even if they rolled up before the listed
+ * start), the event hasn't ended, and a live-GPS spot is still inside its rolling 20-minute lease.
+ */
+export const isTruckOut = (e: CookoutEvent, now = Date.now()) =>
+  e.category === 'Food Truck' && e.status === 'approved' && new Date(e.end).getTime() > now && !!e.truck?.live &&
+  (!e.truck.holdUntil || new Date(e.truck.holdUntil).getTime() > now);
+/** Food trucks coming out later today (for "No trucks out yet"). */
+export const isTruckLaterToday = (e: CookoutEvent, now = new Date()) => {
+  const s = new Date(e.start);
+  return e.category === 'Food Truck' && e.status === 'approved' && s.getTime() > now.getTime() && s.toDateString() === now.toDateString() && !isTruckOut(e, now.getTime());
+};
 
 export const PLAN_FEATURES: Record<Plan, { label: string; perks: string[] }> = {
   free: { label: 'Free', perks: ['Up to 5 events', 'Free RSVPs', 'Messages with guests'] },

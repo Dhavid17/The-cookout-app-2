@@ -65,7 +65,8 @@ export type EventStatus = 'draft' | 'pending' | 'changes' | 'approved' | 'reject
 
 export type VolunteerRole = { id: string; title: string; shift: string; slots: number; takenBy: string[] };
 
-export type TruckLocation = { live: boolean; mode: 'gps' | 'pin'; lat: number; lng: number; updatedAt: string };
+/** holdUntil: the host left the live screen; the last spot stays on the map until then (20 minutes). */
+export type TruckLocation = { live: boolean; mode: 'gps' | 'pin'; lat: number; lng: number; updatedAt: string; holdUntil?: string | null };
 
 export type CookoutEvent = {
   id: string;
@@ -87,6 +88,8 @@ export type CookoutEvent = {
   flyer: { palette: number; motif: FlyerMotif };
   coverUri?: string;
   featuredUntil?: string;
+  /** When the current "on top" pin started (for "Day 3 of 7"). */
+  featuredFrom?: string;
   truck?: TruckLocation;
   volunteerRoles: VolunteerRole[];
   rsvps: string[];

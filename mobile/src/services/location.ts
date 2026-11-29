@@ -22,3 +22,16 @@ export async function watchPosition(cb: (p: { lat: number; lng: number }) => voi
 
 export const directionsUrl = (lat: number, lng: number, label: string) =>
   `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&destination_place_id=${encodeURIComponent(label)}`;
+
+/** The phone's position only if location is already allowed (never shows the permission prompt). */
+export async function knownPosition(): Promise<{ lat: number; lng: number } | null> {
+  try {
+    const { status } = await Location.getForegroundPermissionsAsync();
+    if (status !== 'granted') return null;
+    const last = await Location.getLastKnownPositionAsync();
+    const p = last ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+    return { lat: p.coords.latitude, lng: p.coords.longitude };
+  } catch {
+    return null;
+  }
+}
