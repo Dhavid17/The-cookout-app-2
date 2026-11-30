@@ -16,7 +16,7 @@ One codebase for **Android and iPhone** (plus a web preview), with three roles: 
 | Maps & location | react-native-maps, expo-location (live GPS for food trucks) |
 | Tickets | react-native-qrcode-svg (QR), expo-camera (door scanning) |
 | Other | expo-notifications, expo-image-picker, expo-apple-authentication, react-native-calendars, date-fns |
-| Type | Bricolage Grotesque (display) + Poppins (body), self-hosted from `assets/fonts` (SIL OFL) |
+| Type | Big Shoulders (display) + Archivo (body), self-hosted from `assets/fonts` (SIL OFL) |
 
 ## Run it
 

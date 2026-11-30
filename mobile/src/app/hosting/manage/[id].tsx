@@ -104,7 +104,7 @@ export default function ManageEvent() {
         <View style={{ padding: 20, gap: 14 }}>
           {e.category === 'Food Truck' && !ended && e.status === 'approved' && (
             <Pressable onPress={() => router.push(`/hosting/live/${e.id}`)} accessibilityRole="button"
-              style={{ borderWidth: 2, borderColor: P.ink, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              style={{ borderWidth: 1, borderColor: P.line, borderRadius: 22, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               {truckOut ? <LiveDot size={11} color={POSTER.hot} /> : <Ionicons name="radio-outline" size={22} color={P.ink} />}
               <View style={{ flex: 1 }}>
                 <Body color={P.ink} bold size={17}>{truckOut ? 'You’re on the map' : 'Show people where you are'}</Body>
@@ -114,7 +114,7 @@ export default function ManageEvent() {
             </Pressable>
           )}
           {featured && pinProgress && (
-            <View style={{ borderWidth: 2, borderColor: P.ink, padding: 16, gap: 14 }}>
+            <View style={{ borderWidth: 1, borderColor: P.line, borderRadius: 22, padding: 16, gap: 14 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
                 <OnTopStamp size={64} rotate={-8} />
                 <View style={{ flex: 1 }}>
@@ -122,8 +122,8 @@ export default function ManageEvent() {
                   <Body color={P.muted} size={15}>Day {pinProgress.day} of {pinProgress.total}{pinThroughEvent ? ' · through your event' : ''}</Body>
                 </View>
               </View>
-              <View accessibilityLabel={`${Math.round(pinProgress.fraction * 100)} percent done`} style={{ height: 14, borderWidth: 2, borderColor: P.ink, backgroundColor: POSTER.pink, flexDirection: 'row' }}>
-                <View style={{ width: `${pinProgress.fraction * 100}%`, backgroundColor: P.ink }} />
+              <View accessibilityLabel={`${Math.round(pinProgress.fraction * 100)} percent done`} style={{ height: 12, borderRadius: 6, overflow: 'hidden', backgroundColor: P.line, flexDirection: 'row' }}>
+                <View style={{ width: `${pinProgress.fraction * 100}%`, backgroundColor: P.accent, borderRadius: 6 }} />
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                 <Body color={P.muted} size={15}>Ends {format(new Date(e.featuredUntil!), 'EEE d')} at {format(new Date(e.featuredUntil!), 'h a')}</Body>
@@ -132,7 +132,7 @@ export default function ManageEvent() {
             </View>
           )}
           {!featured && live && Platform.OS !== 'ios' && (
-            <View style={{ borderWidth: 2, borderColor: POSTER.ink, backgroundColor: POSTER.pink, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={{ borderRadius: 22, backgroundColor: POSTER.soft, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={{ flex: 1 }}>
                 <Body color={POSTER.ink} bold size={18}>Put your flyer on top of Discover</Body>
                 <Body color={POSTER.ink} size={14}>From ${cheapestBoost.toFixed(2)}, once</Body>
@@ -143,9 +143,9 @@ export default function ManageEvent() {
         </View>
 
         {e.status !== 'cancelled' && (
-          <View style={{ backgroundColor: POSTER.pink, borderTopWidth: 2, borderBottomWidth: 2, borderColor: POSTER.ink, padding: 20, gap: 12 }}>
+          <View style={{ backgroundColor: POSTER.soft, marginHorizontal: 16, borderRadius: 26, padding: 20, gap: 12 }}>
             <Kicker color={POSTER.ink} size={12}>What guests see</Kicker>
-            <OnTopCard event={e} width={Math.min(width - 40, 440)} stamp={featured} onPress={() => router.push(`/event/${e.id}`)} />
+            <OnTopCard event={e} width={Math.min(width - 72, 440)} stamp={featured} onPress={() => router.push(`/event/${e.id}`)} />
             <Body color={POSTER.ink} size={15}>{featured ? 'First on Discover, for everyone browsing.' : 'How your flyer shows up on Discover. Tap to see the full page.'}</Body>
           </View>
         )}

@@ -1,20 +1,21 @@
 /**
  * The Cookout App — design tokens.
- * Brand: the original Cookout logo's pink→coral gradient (grill in a map pin), Big Shoulders Black + Archivo
- * ExtraBold display type. Supporting colours from the backyard: butcher paper, charcoal, mustard, collard green.
+ * Brand: the original Cookout logo's pink→coral gradient (grill in a map pin), Big Shoulders Black for
+ * display and numbers, Archivo for everything else. Calm white (light) or warm night (dark) surfaces with one Cookout pink.
  */
 export const palette = {
-  paper: '#F4ECDF',
-  paperDeep: '#EADFCC',
-  cream: '#FFF9F0',
-  charcoal: '#1B1410',
-  smoke: '#2A211B',
-  ash: '#6E6157',
-  ember: '#F5267F', // brand pink
-  emberDeep: '#C9105F',
-  coral: '#FF5C46', // brand orange
+  paper: '#FFFFFF',
+  paperDeep: '#F7F3F1',
+  cream: '#FFFFFF',
+  charcoal: '#170E11',
+  smoke: '#1D1619',
+  ash: '#6A5F63',
+  ember: '#D6286F', // Cookout pink: white text passes contrast on it
+  emberDeep: '#A51C55',
+  coral: '#FF5C46',
+  burgundy: '#720000', // deep brand red from the Figma design system
 
-  mustard: '#F0A928',
+  mustard: '#E9B44C',
   collard: '#3F5E3F',
   sky: '#2F5D7C',
   plum: '#6B2E4A',
@@ -41,50 +42,51 @@ export type ThemeColors = {
 };
 
 export const light: ThemeColors = {
-  bg: palette.paper,
-  surface: palette.cream,
-  surfaceAlt: palette.paperDeep,
+  bg: '#FFFFFF',
+  surface: '#FFFFFF',
+  surfaceAlt: '#F7F3F1',
   ink: palette.charcoal,
   muted: palette.ash,
-  line: '#E0D3BF',
+  line: '#EEE7E4',
   accent: palette.ember,
-  accentInk: palette.cream,
-  accentEnd: palette.coral,
+  accentInk: '#FFFFFF',
+  accentEnd: '#F2508F',
   accent2: palette.mustard,
-  success: palette.collard,
+  success: '#2E7D4F',
   danger: '#C2321B',
-  overlay: 'rgba(27,20,16,0.55)',
-  tabBar: palette.charcoal,
+  overlay: 'rgba(23,14,17,0.5)',
+  tabBar: '#FFFFFF',
 };
 
 export const dark: ThemeColors = {
-  bg: '#110D0A',
-  surface: '#1C1612',
-  surfaceAlt: '#271F19',
-  ink: '#F6EEE2',
-  muted: '#A6978A',
-  line: '#30261F',
-  accent: '#FF3D8F',
-  accentInk: '#1B1410',
-  accentEnd: '#FF6B55',
+  bg: '#110C0E',
+  surface: '#1D1619',
+  surfaceAlt: '#271E22',
+  ink: '#F7EFF2',
+  muted: '#B3A4AA',
+  line: '#2E2529',
+  accent: '#FF4F93',
+  accentInk: '#1A0A10',
+  accentEnd: '#FF7AAE',
   accent2: palette.mustard,
-  success: '#7FA36F',
+  success: '#6FCF97',
   danger: '#F06A50',
   overlay: 'rgba(0,0,0,0.65)',
-  tabBar: '#000000',
+  tabBar: '#110C0E',
 };
 
 export const fonts = {
   display: 'BigShoulders_900Black', // condensed poster type, from the original app
   displayBold: 'Archivo_800ExtraBold', // headings, from the original app
   displayMedium: 'Archivo_800ExtraBold',
-  body: 'Poppins_400Regular',
-  bodyMedium: 'Poppins_500Medium',
-  bodySemi: 'Poppins_600SemiBold',
+  body: 'Archivo_400Regular',
+  bodyMedium: 'Archivo_500Medium',
+  bodySemi: 'Archivo_600SemiBold',
+  bodyBold: 'Archivo_700Bold',
 };
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 28, xxxl: 40 };
-export const radius = { sm: 8, md: 14, lg: 20, xl: 28, pill: 999 };
+export const radius = { sm: 10, md: 16, lg: 22, xl: 28, pill: 999 };
 
 /** Flyer palettes: each event gets one so Discover reads like a telephone pole of gig posters. */
 export const flyerPalettes = [

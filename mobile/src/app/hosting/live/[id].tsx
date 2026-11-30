@@ -165,7 +165,7 @@ export default function YourTruck() {
           {!!err && <Body color={POSTER.hot} bold size={15}>{err}</Body>}
 
           {showBoost && (
-            <View style={{ borderWidth: 2, borderColor: POSTER.ink, backgroundColor: POSTER.pink, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={{ borderRadius: 22, backgroundColor: POSTER.soft, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={{ flex: 1 }}>
                 <Body color={POSTER.ink} bold size={18}>Put your flyer on top of Discover</Body>
                 <Body color={POSTER.ink} size={14}>From ${cheapestBoost.toFixed(2)}, once</Body>

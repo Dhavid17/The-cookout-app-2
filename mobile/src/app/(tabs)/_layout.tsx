@@ -15,20 +15,17 @@ import { useTourTarget } from '@/components/Tour';
 type IconName = keyof typeof Ionicons.glyphMap;
 /** Discover · Tickets (Host / Admin for those accounts) · Inbox · You. Search lives on Discover's search button. */
 const META: Record<string, { label: string; icon: IconName; active: IconName }> = {
-  discover: { label: 'Discover', icon: 'newspaper-outline', active: 'newspaper' },
+  discover: { label: 'Discover', icon: 'compass-outline', active: 'compass' },
   tickets: { label: 'Tickets', icon: 'ticket-outline', active: 'ticket' },
   hostboard: { label: 'Host', icon: 'flame-outline', active: 'flame' },
   console: { label: 'Admin', icon: 'shield-checkmark-outline', active: 'shield-checkmark' },
   inbox: { label: 'Inbox', icon: 'chatbox-outline', active: 'chatbox' },
   me: { label: 'You', icon: 'person-outline', active: 'person' },
 };
-const INK = '#170E11';
-const PINK = '#F3589C';
-const DIM = 'rgba(255,231,244,0.82)';
 const CENTER = ['tickets', 'hostboard', 'console'];
 
 function TabBar({ state, emitter, navigateToTab, center }: BottomTabBarProps & { center: string }) {
-  const { c } = useTheme();
+  const { c, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const tourRef = useTourTarget('tabbar');
   const centerRef = useTourTarget('tab-center');
@@ -41,10 +38,10 @@ function TabBar({ state, emitter, navigateToTab, center }: BottomTabBarProps & {
       ? { position: 'absolute', left: 16, right: 16, bottom: Math.max(insets.bottom, 12) }
       : { position: 'absolute', left: 0, right: 0, bottom: 0 }}>
       <View ref={tourRef} collapsable={false} style={[
-        { flexDirection: 'row', backgroundColor: INK, alignItems: 'center' },
+        { flexDirection: 'row', backgroundColor: isDark ? c.surface : c.tabBar, alignItems: 'center' },
         ios
-          ? { borderRadius: 34, height: 72, paddingHorizontal: 6, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } }
-          : { height: 80 + insets.bottom, paddingBottom: insets.bottom, borderTopLeftRadius: Platform.OS === 'android' ? 0 : 0, elevation: 12 },
+          ? { borderRadius: 34, height: 72, paddingHorizontal: 6, borderWidth: isDark ? 1 : 0, borderColor: c.line, shadowColor: '#000', shadowOpacity: isDark ? 0.4 : 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } }
+          : { height: 80 + insets.bottom, paddingBottom: insets.bottom, borderTopWidth: 1, borderTopColor: c.line, elevation: 0 },
       ]}>
         {routes.map((r) => {
           const focused = state.routes[state.index]?.key === r.key;
@@ -66,15 +63,18 @@ function TabBar({ state, emitter, navigateToTab, center }: BottomTabBarProps & {
 }
 
 function TabItem({ focused, m, onPress, badge, pill }: { focused: boolean; m: (typeof META)[string]; onPress: () => void; badge: number; pill: boolean }) {
+  const { c, isDark } = useTheme();
+  const on = isDark ? c.accentEnd : '#A51C55';
+  const tint = isDark ? 'rgba(255,79,147,0.18)' : '#FCE4EE';
   const a = useAnimatedStyle(() => ({ transform: [{ scale: withSpring(focused ? 1.04 : 1, { damping: 14 }) }] }), [focused]);
   return (
     <Pressable onPress={onPress} style={{ alignItems: 'center', justifyContent: 'center', height: pill ? 80 : 72 }} accessibilityRole="tab" accessibilityLabel={badge ? `${m.label}, ${badge} unread` : m.label} accessibilityState={{ selected: focused }}>
       <Animated.View style={[{ alignItems: 'center' }, a]}>
-        <View style={{ width: pill ? 64 : 34, height: pill ? 34 : 28, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: pill && focused ? PINK : 'transparent' }}>
-          <Ionicons name={focused ? m.active : m.icon} size={24} color={focused ? (pill ? INK : PINK) : DIM} />
+        <View style={{ width: pill ? 64 : 52, height: pill ? 34 : 30, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? tint : 'transparent' }}>
+          <Ionicons name={focused ? m.active : m.icon} size={23} color={focused ? on : c.muted} />
         </View>
-        <Text style={{ color: focused ? PINK : DIM, fontFamily: fonts.bodyMedium, fontSize: 13, marginTop: 4 }}>{m.label}</Text>
-        {badge > 0 && <View style={{ position: 'absolute', top: -2, right: pill ? 6 : -4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: PINK, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}><Text style={{ color: INK, fontSize: 10.5, fontFamily: fonts.bodySemi }}>{badge}</Text></View>}
+        <Text style={{ color: focused ? on : c.muted, fontFamily: focused ? fonts.bodyBold : fonts.bodyMedium, fontSize: 12, marginTop: 4 }}>{m.label}</Text>
+        {badge > 0 && <View style={{ position: 'absolute', top: -2, right: pill ? 6 : -4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}><Text style={{ color: c.accentInk, fontSize: 10.5, fontFamily: fonts.bodySemi }}>{badge}</Text></View>}
       </Animated.View>
     </Pressable>
   );

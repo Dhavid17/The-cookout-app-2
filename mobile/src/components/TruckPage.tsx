@@ -65,7 +65,7 @@ export function TruckPage({ e, host, saved, toggleSave, share }: { e: CookoutEve
             <Headline color={P.ink} size={42}>{out ? 'Where it is now' : ended ? 'Where it was' : 'Where it’ll be'}</Headline>
             {out && <View style={{ backgroundColor: POSTER.ink, paddingHorizontal: 12, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: POSTER.pink }} />
-              <Kicker color={POSTER.pink} size={12}>Live</Kicker>
+              <Kicker color="#FF8AB8" size={12}>Live</Kicker>
             </View>}
           </View>
         </View>
@@ -79,19 +79,19 @@ export function TruckPage({ e, host, saved, toggleSave, share }: { e: CookoutEve
         <View style={{ padding: 20, gap: 14 }}>
           <Body color={P.ink}>{e.venue.name}{e.venue.address ? ` · ${e.venue.address.split(',')[0]}` : ''} · {mi(miles(pos, spot))} away</Body>
           {e.items.length > 0 && (
-            <View style={{ borderWidth: 2, borderColor: POSTER.ink, backgroundColor: POSTER.white, padding: 16, gap: 12 }}>
-              <Kicker color={POSTER.ink} size={12}>On the menu</Kicker>
+            <View style={{ borderRadius: 22, backgroundColor: P.isDark ? '#1D1619' : '#F7F3F1', padding: 16, gap: 12 }}>
+              <Kicker color={P.ink} size={12}>On the menu</Kicker>
               {e.items.map((i) => (
                 <View key={i.id} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Body color={POSTER.ink} bold size={16}>{i.name}</Body>
-                    {!!i.description && <Body color="#5E4E55" size={14}>{i.description}</Body>}
+                    <Body color={P.ink} bold size={16}>{i.name}</Body>
+                    {!!i.description && <Body color={P.muted} size={14}>{i.description}</Body>}
                     <DietChips item={i} small />
                   </View>
-                  <Body color={POSTER.ink} bold size={16}>{money(i.price)}</Body>
+                  <Body color={P.ink} bold size={16}>{money(i.price)}</Body>
                 </View>
               ))}
-              {!isOwner && !ended && platesLeft(e) > 0 && <Pill kind="outline" ink={POSTER.ink} title="Order ahead" icon="restaurant-outline" onPress={() => router.push(`/checkout/${e.id}`)} />}
+              {!isOwner && !ended && platesLeft(e) > 0 && <Pill kind="outline" ink={P.ink} title="Order ahead" icon="restaurant-outline" onPress={() => router.push(`/checkout/${e.id}`)} />}
             </View>
           )}
           {!!e.description && <Body color={P.ink} size={15}>{e.description}</Body>}

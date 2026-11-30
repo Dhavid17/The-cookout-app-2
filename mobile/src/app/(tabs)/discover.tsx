@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, View, useWindowDimensions } from 'react-native';
+import { Pressable, View, useWindowDimensions } from 'react-native';
 import { format, isSameDay } from 'date-fns';
 import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -11,19 +11,22 @@ import { Flyer } from '@/components/Flyer';
 import { EventRow, SaveBtn } from '@/components/EventBits';
 import { useTour, useTourTarget } from '@/components/Tour';
 import { isFeatured, isLive, isTruckLaterToday, isTruckOut, useApp, useMe } from '@/store/app';
-import { Body, DuoPhoto, Headline, Kicker, OnTopCard, POSTER, RoundIcon, usePoster } from '@/components/poster';
+import { Body, DuoPhoto, Headline, OnTopCard, POSTER, StreetMap, fitSpan, usePoster, type MapPin } from '@/components/poster';
+import { DEFAULT_CENTER } from '@/data/seed';
+import { fonts } from '@/theme/tokens';
 import { knownPosition } from '@/services/location';
 import { useTheme } from '@/theme/ThemeProvider';
 import { dayLabel, isThisWeekend, lowestPrice, mi, miles, platesLeft, shortClock, timeRange } from '@/lib/format';
 import type { CookoutEvent } from '@/data/types';
 
 type Filter = 'weekend' | 'free' | 'trucks' | 'fundraisers';
-const FILTERS: { key: Filter; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { key: 'weekend', label: 'This weekend', icon: 'calendar-outline' },
-  { key: 'free', label: 'Free', icon: 'pricetag-outline' },
-  { key: 'trucks', label: 'Food trucks', icon: 'bus-outline' },
-  { key: 'fundraisers', label: 'Fundraisers', icon: 'heart-outline' },
+const FILTERS: { key: Filter; label: string; icon: keyof typeof Ionicons.glyphMap; color: string; tint: string }[] = [
+  { key: 'weekend', label: 'This weekend', icon: 'calendar', color: '#B7791F', tint: '#FDF1DC' },
+  { key: 'free', label: 'Free', icon: 'pricetag', color: '#2E7D4F', tint: '#E3F3E8' },
+  { key: 'trucks', label: 'Food trucks', icon: 'bus', color: '#D6286F', tint: '#FCE4EE' },
+  { key: 'fundraisers', label: 'Fundraisers', icon: 'heart', color: '#7A3E9D', tint: '#F1E6F7' },
 ];
+const shadow = { shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 12, shadowOffset: { width: 0, height: 3 }, elevation: 5 } as const;
 
 const interestToCategory: Record<string, string[]> = {
   Food: ['Food'], Music: ['Music'], Sports: ['Sports'], Fundraisers: ['Fundraiser'], 'Food trucks': ['Food Truck'], Church: ['Church', 'Fundraiser'], Family: ['Community', 'Sports'], Dancing: ['Music'], Games: ['Sports'], Outdoors: ['Sports', 'Community'],
@@ -50,7 +53,7 @@ export default function Discover() {
       { key: 'view-toggle', title: 'Two ways to browse', body: 'Flyers lets you swipe big posters. Board lists everything by day — great for planning the weekend.' },
       { key: 'filters', title: 'One-tap filters', body: 'Narrow things down to this weekend, free events, food trucks or fundraisers.' },
       { key: 'tab-center', title: me.role === 'guest' ? 'Your tickets live here' : me.role === 'host' ? 'Your hosting hub' : 'Admin console', body: me.role === 'guest' ? 'Every plate and RSVP with the QR code you show at the door.' : me.role === 'host' ? 'Create flyers, track sales and scan guests in.' : 'Review new events, reviews and reports.' },
-      { key: 'tabbar', title: 'Everything else', body: 'Your inbox, and You for your profile & settings. Search is the magnifier on Discover. You can replay this tour from Settings.' },
+      { key: 'tabbar', title: 'Everything else', body: 'Your inbox, and You for your profile & settings. Search is the bar at the top of Discover. You can replay this tour from Settings.' },
     ], params.tour === '1');
   }, [params.tour, startTour, me.role]);
 
@@ -95,7 +98,6 @@ export default function Discover() {
   const tonightShown = allTonight ? tonight : tonight.slice(0, 4);
   const coming = list.filter((e) => !tonight.includes(e));
   const current = coming[Math.min(idx, coming.length - 1)];
-  const ios = Platform.OS === 'ios';
   const toggleFilter = (k: Filter) => { setIdx(0); setFilters(filters.includes(k) ? filters.filter((x) => x !== k) : [...filters, k]); };
   const priceLabel = (e: CookoutEvent) => {
     if (e.isFree || e.items.length === 0) return 'Free';
@@ -104,45 +106,75 @@ export default function Discover() {
     return `$${lo % 1 ? lo.toFixed(2) : lo}${Math.max(...prices) > lo ? '+' : ''}`;
   };
 
+  const here = pos ?? DEFAULT_CENTER;
+  const heroH = 280 + insets.top;
+  const heroPins: MapPin[] = trucksOut.slice(0, 5).map((e, i) => ({
+    id: e.id, lat: e.truck!.lat, lng: e.truck!.lng, letter: (users.find((u) => u.id === e.hostId)?.name ?? e.title).charAt(0), focus: i === 0,
+  }));
+  const near = heroPins.slice(0, 3);
+  const heroCenter = near.length
+    ? { lat: (here.lat + near.reduce((a, p) => a + p.lat, 0) / near.length) / 2, lng: (here.lng + near.reduce((a, p) => a + p.lng, 0) / near.length) / 2 }
+    : here;
+  // The search bar covers the top of the map and the trucks button the bottom, so aim the middle a little high.
+  const heroSpan = fitSpan(heroCenter, [...near, here], heroH / width, 1.2) * 1.5;
+  const sectionHead = (title: string, right?: string, onRight?: () => void) => (
+    <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 20, marginBottom: 12 }}>
+      <Body color={P.ink} bold size={20} style={{ fontFamily: fonts.displayBold, lineHeight: 26 }}>{title}</Body>
+      {!!right && (onRight
+        ? <Pressable onPress={onRight} hitSlop={10} accessibilityRole="button"><Body color={P.isDark ? c.accentEnd : POSTER.hot} bold size={15}>{right}</Body></Pressable>
+        : <Body color={P.muted} size={14}>{right}</Body>)}
+    </View>
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: P.bg }}>
       <Animated.ScrollView scrollEventThrottle={16} contentContainerStyle={{ paddingBottom: 130 }} showsVerticalScrollIndicator={false}>
-        <View style={{ paddingTop: insets.top + 12, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          {!ios && <Ionicons name="location-outline" size={24} color={P.ink} />}
-          <Body color={P.ink} bold size={19} style={{ flex: 1 }}>{(me.area || 'Near you').split(',')[0]}</Body>
-          <RoundIcon name="notifications-outline" color={P.ink} label={unreadNotifs ? `Notifications, ${unreadNotifs} new` : 'Notifications'} onPress={() => router.push('/notifications')} />
-          <RoundIcon name="search" color={P.ink} label="Search" onPress={() => router.push('/search')} />
+        <View style={{ height: heroH }}>
+          <StreetMap height={heroH} center={{ lat: heroCenter.lat + heroSpan * 0.04 / 69, lng: heroCenter.lng }} span={heroSpan} pins={heroPins} you={pos} onPinPress={(id) => router.push(`/event/${id}`)} />
+          <View style={{ position: 'absolute', top: insets.top + 10, left: 16, right: 16, flexDirection: 'row', gap: 10 }}>
+            <Pressable onPress={() => router.push('/search')} accessibilityRole="search" accessibilityLabel="Find plates, trucks and hosts"
+              style={({ pressed }) => ({ flex: 1, height: 50, borderRadius: 25, backgroundColor: P.card, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, opacity: pressed ? 0.9 : 1, ...shadow })}>
+              <Ionicons name="search" size={19} color={P.ink} />
+              <Body color={P.muted} size={15} style={{ flex: 1 }}>Plates, trucks, hosts · {(me.area || 'near you').split(',')[0]}</Body>
+            </Pressable>
+            <Pressable onPress={() => router.push('/notifications')} accessibilityRole="button" accessibilityLabel={unreadNotifs ? `Notifications, ${unreadNotifs} new` : 'Notifications'}
+              style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: P.card, alignItems: 'center', justifyContent: 'center', ...shadow }}>
+              <Ionicons name="notifications-outline" size={21} color={P.ink} />
+              {unreadNotifs > 0 && <View style={{ position: 'absolute', top: 13, right: 14, width: 9, height: 9, borderRadius: 5, backgroundColor: P.accent }} />}
+            </Pressable>
+          </View>
+          {(trucksOut.length > 0 || trucksLater.length > 0) && (
+            <Pressable onPress={() => router.push('/trucks')} accessibilityRole="button" accessibilityLabel={`${trucksOut.length} trucks out right now. See the map.`}
+              style={({ pressed }) => ({ position: 'absolute', left: 16, right: 16, bottom: 14, height: 56, borderRadius: 28, backgroundColor: P.isDark ? '#F7EFF2' : POSTER.ink, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 18, paddingRight: 8, opacity: pressed ? 0.92 : 1, ...shadow })}>
+              <Headline color={P.isDark ? POSTER.hot : '#FF6FA8'} size={32}>{trucksOut.length}</Headline>
+              <Body color={P.isDark ? POSTER.ink : '#F7EFF2'} bold size={15} style={{ flex: 1 }}>{trucksOut.length ? `Truck${trucksOut.length === 1 ? '' : 's'} out right now` : 'Trucks out later today'}</Body>
+              <View style={{ backgroundColor: P.accent, borderRadius: 20, paddingHorizontal: 16, height: 40, justifyContent: 'center' }}>
+                <Body color={P.accentInk} bold size={15}>See the map</Body>
+              </View>
+            </Pressable>
+          )}
         </View>
-        {unreadNotifs > 0 && <View style={{ position: 'absolute', top: insets.top + 12, right: ios ? 78 : 66, width: 10, height: 10, borderRadius: 5, backgroundColor: POSTER.ink }} />}
 
         <View ref={filterRef} collapsable={false}>
-          <Animated.ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 16, gap: 10 }}>
+          <Animated.ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 18, paddingBottom: 4, gap: 6 }}>
             {FILTERS.map((f) => {
               const on = filters.includes(f.key);
               return (
-                <Pressable key={f.key} onPress={() => toggleFilter(f.key)} accessibilityRole="button" accessibilityState={{ selected: on }}
-                  style={{ height: 48, paddingHorizontal: 20, borderRadius: 24, borderWidth: 2, borderColor: P.ink, backgroundColor: on ? POSTER.ink : 'transparent', justifyContent: 'center' }}>
-                  <Body color={on ? POSTER.pink : P.ink} bold size={17}>{f.label}</Body>
+                <Pressable key={f.key} onPress={() => toggleFilter(f.key)} accessibilityRole="button" accessibilityLabel={f.label} accessibilityState={{ selected: on }}
+                  style={({ pressed }) => ({ width: 84, alignItems: 'center', gap: 6, transform: [{ scale: pressed ? 0.96 : 1 }] })}>
+                  <View style={{ width: 60, height: 60, borderRadius: 20, backgroundColor: on ? P.accent : P.isDark ? c.surface : f.tint, alignItems: 'center', justifyContent: 'center', borderWidth: on ? 0 : 1, borderColor: P.isDark ? c.line : 'transparent' }}>
+                    <Ionicons name={f.icon} size={27} color={on ? P.accentInk : f.color} />
+                  </View>
+                  <Body color={on ? (P.isDark ? c.accentEnd : POSTER.hot) : P.ink} bold={on} size={12.5} style={{ textAlign: 'center', lineHeight: 16 }}>{f.label}</Body>
                 </Pressable>
               );
             })}
           </Animated.ScrollView>
         </View>
 
-        {(trucksOut.length > 0 || trucksLater.length > 0) && (
-          <Pressable onPress={() => router.push('/trucks')} accessibilityRole="button" accessibilityLabel={`${trucksOut.length} trucks out right now. See the map.`}
-            style={{ backgroundColor: POSTER.ink, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14, gap: 14 }}>
-            <Headline color={POSTER.pink} size={52}>{trucksOut.length}</Headline>
-            <Kicker color={POSTER.blush} size={13} style={{ flex: 1, lineHeight: 20 }}>{trucksOut.length ? `Truck${trucksOut.length === 1 ? '' : 's'} out\nright now` : `Trucks out\nlater today`}</Kicker>
-            <View style={{ backgroundColor: POSTER.pink, borderRadius: 26, paddingHorizontal: 22, height: 52, justifyContent: 'center' }}>
-              <Body color={POSTER.ink} bold size={18}>See the map</Body>
-            </View>
-          </Pressable>
-        )}
-
         {featured.length > 0 && (
-          <View style={{ paddingTop: 22, gap: 8 }}>
-            <Kicker color={P.ink} size={13} style={{ paddingHorizontal: 20 }}>On top this week</Kicker>
+          <View style={{ paddingTop: 24 }}>
+            {sectionHead('On top this week', `${featured.length} pinned`)}
             <Animated.ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 14 }}>
               {featured.map((e) => <OnTopCard key={e.id} event={e} width={Math.min(width * 0.8, 380)} onPress={() => router.push(`/event/${e.id}`)} />)}
             </Animated.ScrollView>
@@ -150,34 +182,29 @@ export default function Discover() {
         )}
 
         {tonight.length > 0 && (
-          <View style={{ paddingHorizontal: 20, paddingTop: 26 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 2, borderColor: P.ink, paddingTop: 12, paddingBottom: 6 }}>
-              <Kicker color={P.ink} size={13}>Tonight · {format(now, 'EEE, MMM d')}</Kicker>
-              <Kicker color={P.ink} size={13}>{tonight.length} event{tonight.length === 1 ? '' : 's'}</Kicker>
+          <View style={{ paddingTop: 28 }}>
+            {sectionHead(`Tonight · ${format(now, 'EEE, MMM d')}`, tonight.length > 4 ? (allTonight ? 'Less' : 'See all') : `${tonight.length} event${tonight.length === 1 ? '' : 's'}`, tonight.length > 4 ? () => setAllTonight(!allTonight) : undefined)}
+            <View style={{ paddingHorizontal: 16, gap: 10 }}>
+              {tonightShown.map((e) => (
+                <Pressable key={e.id} onPress={() => router.push(`/event/${e.id}`)} accessibilityRole="button" accessibilityLabel={`${e.title}, ${priceLabel(e)}`}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 10, borderRadius: 22, backgroundColor: P.isDark ? c.surface : c.surfaceAlt, transform: [{ scale: pressed ? 0.985 : 1 }] })}>
+                  <DuoPhoto event={e} width={76} height={76} style={{ borderRadius: 16 }} />
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <Body color={P.ink} bold size={17} style={{ lineHeight: 22 }}>{e.title}</Body>
+                    <Body color={P.muted} size={13.5} style={{ lineHeight: 19 }}>{e.venue.name || 'Venue TBA'} · {shortClock(e.start).replace(/ (AM|PM)$/, (m) => (shortClock(e.end).endsWith(m.trim()) ? '' : m))} to {shortClock(e.end)}{pos ? ` · ${mi(miles(pos, e.truck && isTruckOut(e) ? e.truck : e.venue))}` : ''}</Body>
+                  </View>
+                  <View style={{ minWidth: 54, height: 34, borderRadius: 17, paddingHorizontal: 12, backgroundColor: P.card, alignItems: 'center', justifyContent: 'center' }}>
+                    <Body color={P.ink} bold size={15}>{priceLabel(e)}</Body>
+                  </View>
+                </Pressable>
+              ))}
             </View>
-            {tonightShown.map((e) => (
-              <Pressable key={e.id} onPress={() => router.push(`/event/${e.id}`)} accessibilityRole="button" accessibilityLabel={`${e.title}, ${priceLabel(e)}`}
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 14, borderBottomWidth: 1, borderColor: P.isDark ? 'rgba(255,231,244,0.25)' : 'rgba(23,14,17,0.2)', opacity: pressed ? 0.7 : 1 })}>
-                <DuoPhoto event={e} width={84} height={84} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Body color={P.ink} bold size={18} style={{ lineHeight: 24 }}>{e.title}</Body>
-                  <Body color={P.muted} size={14}>{e.venue.name || 'Venue TBA'} · {shortClock(e.start).replace(/ (AM|PM)$/, (m) => (shortClock(e.end).endsWith(m.trim()) ? '' : m))} to {shortClock(e.end)}{pos ? ` · ${mi(miles(pos, e.truck && isTruckOut(e) ? e.truck : e.venue))}` : ''}</Body>
-                </View>
-                <Body color={P.ink} bold size={18}>{priceLabel(e)}</Body>
-              </Pressable>
-            ))}
-            {tonight.length > 4 && (
-              <Pressable onPress={() => setAllTonight(!allTonight)} accessibilityRole="button" style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 14 }}>
-                <Body color={P.ink} bold size={18}>{allTonight ? 'Showing all tonight' : `${tonight.length - 4} more tonight`}</Body>
-                <Body color={P.ink} bold size={18}>{allTonight ? 'Less' : 'See all'}</Body>
-              </Pressable>
-            )}
           </View>
         )}
 
-        <View style={{ backgroundColor: c.bg, marginTop: 28, paddingTop: 24, gap: 18, borderTopWidth: 2, borderColor: P.ink }}>
+        <View style={{ marginTop: 30, gap: 14 }}>
           <View style={{ paddingHorizontal: 20, gap: 12 }}>
-            <Txt v="label" color={c.accent}>Coming up</Txt>
+            <Body color={P.ink} bold size={20} style={{ fontFamily: fonts.displayBold, lineHeight: 26 }}>Coming up near you</Body>
             <View ref={toggleRef} collapsable={false}>
               <Segmented value={view} onChange={setView} options={[{ value: 'flyer', label: 'Flyers', icon: 'albums-outline' }, { value: 'board', label: 'Board', icon: 'list-outline' }]} />
             </View>

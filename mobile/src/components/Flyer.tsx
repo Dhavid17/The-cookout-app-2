@@ -155,7 +155,7 @@ function MiniFlyer({ event, width, height }: { event: CookoutEvent; width: numbe
 
 const s = StyleSheet.create({
   stamp: { position: 'absolute', top: 18, left: 18, borderWidth: 2, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, alignItems: 'center' },
-  stampTop: { fontFamily: 'Poppins_600SemiBold', fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase' },
+  stampTop: { fontFamily: 'Archivo_600SemiBold', fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase' },
   stampDay: { fontFamily: 'BigShoulders_900Black', fontSize: 40, lineHeight: 40 },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 22, gap: 6 },
 });

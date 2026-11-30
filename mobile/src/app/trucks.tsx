@@ -115,7 +115,7 @@ export default function Trucks() {
               const gps = r.e.truck!.mode === 'gps';
               const isFocus = r.e.id === focused?.e.id;
               return (
-                <View style={{ width: cardW, borderWidth: 2, borderColor: POSTER.ink, backgroundColor: POSTER.white }}>
+                <View style={{ width: cardW, borderRadius: 24, overflow: 'hidden', backgroundColor: POSTER.white, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 4 }}>
                   <Pressable onPress={() => (isFocus ? router.push(`/event/${r.e.id}`) : pick(r.e.id))} accessibilityRole="button" accessibilityLabel={isFocus ? `Open ${name(r)}` : `Show ${name(r)} on the map`}>
                     <DuoPhoto event={r.e} width="100%" height={150} />
                     <View style={{ height: 2, backgroundColor: POSTER.ink }} />

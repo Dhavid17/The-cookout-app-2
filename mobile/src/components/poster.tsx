@@ -1,6 +1,6 @@
 /**
- * The poster look from the food-truck designs: hot pink (burgundy in dark mode), black ink, Big Shoulders
- * headlines, spaced small-caps labels, duotone photos, a hand-drawn street map with lettered pins, and the round
+ * The Cookout look: calm white pages (warm night in dark mode), one Cookout pink for actions and pins, Big
+ * Shoulders headlines and numbers, full-colour food photos, a light street map with lettered pins, and the round
  * "ON TOP" stamp. Used by the trucks map, truck pages, the host's truck screen and "Pin it on top".
  */
 import React, { memo, useEffect, useMemo, useState } from 'react';
@@ -18,29 +18,26 @@ import type { CookoutEvent } from '@/data/types';
 
 // ---------- Colours ----------
 export const POSTER = {
-  pink: '#F3589C',
-  mapPink: '#F57CB1',
+  pink: '#D6286F',
+  mapPink: '#FF8AB8',
   ink: '#170E11',
-  burgundy: '#4A0F2B',
-  mapBurgundy: '#5C1739',
-  blush: '#FFE7F4',
-  hot: '#C2185B',
+  burgundy: '#3A1424',
+  mapBurgundy: '#1A1416',
+  blush: '#F7EFF2',
+  hot: '#A51C55',
+  soft: '#FCE4EE',
   white: '#FFFFFF',
 };
 
 export type PosterTone = 'pink' | 'white';
-/** Page colours. "pink" pages turn burgundy in dark mode; "white" host pages turn near-black. */
+/** Page colours. Both tones share the calm look now: white pages and a light map, or warm night in dark mode. */
 export function usePoster(tone: PosterTone = 'pink') {
   const { isDark } = useTheme();
   return useMemo(() => {
-    if (tone === 'white') {
-      return isDark
-        ? { bg: '#120B0E', ink: POSTER.blush, muted: '#B89AA8', map: POSTER.mapBurgundy, road: POSTER.blush, line: '#3A2230', card: '#1E1218', cardInk: POSTER.blush, isDark }
-        : { bg: POSTER.white, ink: POSTER.ink, muted: '#5E4E55', map: POSTER.mapPink, road: POSTER.ink, line: POSTER.ink, card: POSTER.white, cardInk: POSTER.ink, isDark };
-    }
+    void tone;
     return isDark
-      ? { bg: POSTER.burgundy, ink: POSTER.blush, muted: '#D9B3C6', map: POSTER.mapBurgundy, road: POSTER.blush, line: POSTER.blush, card: POSTER.white, cardInk: POSTER.ink, isDark }
-      : { bg: POSTER.pink, ink: POSTER.ink, muted: '#3B1E2A', map: POSTER.mapPink, road: POSTER.ink, line: POSTER.ink, card: POSTER.white, cardInk: POSTER.ink, isDark };
+      ? { bg: '#110C0E', ink: '#F7EFF2', muted: '#B3A4AA', map: '#1A1416', road: '#2E2428', label: '#8F7F86', park: '#1C2A1F', line: '#2E2529', card: '#1D1619', cardInk: '#F7EFF2', accent: '#FF4F93', accentInk: '#1A0A10', isDark }
+      : { bg: '#FFFFFF', ink: POSTER.ink, muted: '#6A5F63', map: '#F4F1EE', road: '#FFFFFF', label: '#9A8F93', park: '#DCEBD5', line: '#EEE7E4', card: '#FFFFFF', cardInk: POSTER.ink, accent: POSTER.pink, accentInk: '#FFFFFF', isDark };
   }, [tone, isDark]);
 }
 
@@ -95,8 +92,11 @@ type PillKind = 'ink' | 'outline' | 'pink';
 export function Pill({ title, onPress, kind = 'ink', icon, style, small, disabled, accent = POSTER.pink, ink = POSTER.ink, loading }: {
   title: string; onPress?: () => void; kind?: PillKind; icon?: keyof typeof Ionicons.glyphMap; style?: StyleProp<ViewStyle>; small?: boolean; disabled?: boolean; accent?: string; ink?: string; loading?: boolean;
 }) {
-  const bg = kind === 'ink' ? ink : kind === 'pink' ? accent : 'transparent';
-  const fg = kind === 'ink' ? accent : ink;
+  const { isDark } = useTheme();
+  // A black pill would vanish on the night background, so in dark mode it turns Cookout pink.
+  const night = isDark && kind === 'ink' && ink === POSTER.ink;
+  const bg = night ? '#FF4F93' : kind === 'ink' ? ink : kind === 'pink' ? accent : 'transparent';
+  const fg = night ? '#1A0A10' : kind === 'ink' ? (accent === POSTER.pink ? '#FFFFFF' : accent) : kind === 'pink' ? (accent === POSTER.pink ? '#FFFFFF' : ink) : ink;
   return (
     <Pressable onPress={disabled || loading ? undefined : onPress} accessibilityRole="button" accessibilityState={{ disabled: !!disabled, busy: !!loading }}
       style={({ pressed }) => [{
@@ -111,7 +111,7 @@ export function Pill({ title, onPress, kind = 'ink', icon, style, small, disable
 
 // ---------- Tag ----------
 /** The black label with pink caps and a little pointer underneath. */
-export function Tag({ text, pointer = 'down', bg = POSTER.ink, color = POSTER.pink, style }: { text: string; pointer?: 'down' | 'up' | 'none'; bg?: string; color?: string; style?: StyleProp<ViewStyle> }) {
+export function Tag({ text, pointer = 'down', bg = POSTER.ink, color = '#FF8AB8', style }: { text: string; pointer?: 'down' | 'up' | 'none'; bg?: string; color?: string; style?: StyleProp<ViewStyle> }) {
   const tri = (dir: 'down' | 'up') => (
     <View style={{ alignSelf: 'center', width: 0, height: 0, borderLeftWidth: 7, borderRightWidth: 7, borderLeftColor: 'transparent', borderRightColor: 'transparent',
       ...(dir === 'down' ? { borderTopWidth: 8, borderTopColor: bg } : { borderBottomWidth: 8, borderBottomColor: bg }) }} />
@@ -119,7 +119,7 @@ export function Tag({ text, pointer = 'down', bg = POSTER.ink, color = POSTER.pi
   return (
     <View style={[{ alignItems: 'center' }, style]} pointerEvents="none">
       {pointer === 'up' && tri('up')}
-      <View style={{ backgroundColor: bg, paddingHorizontal: 12, paddingVertical: 7 }}>
+      <View style={{ backgroundColor: bg, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10 }}>
         <Kicker color={color} size={12}>{text}</Kicker>
       </View>
       {pointer === 'down' && tri('down')}
@@ -128,17 +128,14 @@ export function Tag({ text, pointer = 'down', bg = POSTER.ink, color = POSTER.pi
 }
 
 // ---------- Duotone photo ----------
-/** The event's photo in pink duotone; events without a photo get their generated flyer art in the same tones. */
+/** The event's photo in full colour; events without a photo get their generated flyer art in Cookout tones. */
 export const DuoPhoto = memo(function DuoPhoto({ event, width, height, style }: { event: Pick<CookoutEvent, 'coverUri' | 'flyer'>; width: number | `${number}%`; height: number; style?: StyleProp<ViewStyle> }) {
   const [w, setW] = useState(typeof width === 'number' ? width : 0);
   return (
     <View onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)} style={[{ width, height, overflow: 'hidden', backgroundColor: POSTER.ink }, style]}>
       {event.coverUri ? (
         <>
-          <View style={[StyleSheet.absoluteFill, { filter: 'grayscale(1) contrast(1.15)' } as ViewStyle]}>
-            <Image source={{ uri: event.coverUri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} accessibilityIgnoresInvertColors />
-          </View>
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: POSTER.pink, mixBlendMode: 'multiply' } as ViewStyle]} />
+          <Image source={{ uri: event.coverUri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} accessibilityIgnoresInvertColors />
         </>
       ) : (
         w > 0 && <FlyerArt motif={event.flyer.motif} bg={POSTER.ink} ink={POSTER.pink} accent={POSTER.mapPink} w={w} h={height} />
@@ -259,8 +256,8 @@ export function StreetMap({ height, center, span, pins = [], you, streetLabel, o
     lng: center.lng + ((x / w - 0.5) * span) / (MI_PER_LAT * cos),
     lat: center.lat - ((y / height - 0.5) * vSpan) / MI_PER_LAT,
   });
-  const pinFill = P.isDark ? POSTER.burgundy : POSTER.mapPink;
-  const pinRing = P.isDark ? POSTER.pink : POSTER.ink;
+  const pinFill = P.accent;
+  const pinRing = '#FFFFFF';
   const ordered = [...pins].sort((a, b) => Number(!!a.focus) - Number(!!b.focus));
   return (
     <Pressable
@@ -268,13 +265,14 @@ export function StreetMap({ height, center, span, pins = [], you, streetLabel, o
       onPress={(e) => onPressMap?.(unproject(e.nativeEvent.locationX, e.nativeEvent.locationY))}
       onLayout={(e) => setW(e.nativeEvent.layout.width)}
       accessibilityLabel={onPressMap ? 'Map. Tap where you are parked.' : 'Map'}
-      style={{ height, backgroundColor: P.map, borderTopWidth: 2, borderBottomWidth: 2, borderColor: P.road, overflow: 'hidden' }}>
+      style={{ height, backgroundColor: P.map, overflow: 'hidden' }}>
       {w > 0 && (
         <>
           <Svg width={w} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
-            {ROADS.map((r, i) => <Path key={i} d={scalePath(r.d, w, height)} stroke={P.road} strokeWidth={r.w} fill="none" />)}
+            <Path d={scalePath('M0.64,0.23 L0.82,0.25 L0.83,0.5 L0.65,0.52 Z', w, height)} fill={P.park} />
+            {ROADS.map((r, i) => <Path key={i} d={scalePath(r.d, w, height)} stroke={P.road} strokeWidth={r.w * 1.6} strokeLinecap="round" fill="none" />)}
             {!!streetLabel && (
-              <SvgText x={w * 0.07} y={height * 0.86} fill={P.road} fontSize={14} fontFamily={fonts.displayBold} letterSpacing={2}
+              <SvgText x={w * 0.07} y={height * 0.86} fill={P.label} fontSize={14} fontFamily={fonts.displayBold} letterSpacing={2}
                 transform={`rotate(${((Math.atan2(-0.06 * height, w) * 180) / Math.PI).toFixed(2)}, ${w * 0.07}, ${height * 0.86})`}>
                 {streetLabel.toUpperCase()}
               </SvgText>
@@ -284,23 +282,22 @@ export function StreetMap({ height, center, span, pins = [], you, streetLabel, o
             const { x, y } = project(p);
             return (
               <View key={p.id} style={{ position: 'absolute', left: x, top: y }} pointerEvents="box-none">
-                {p.focus && !finding && <Rings color={P.isDark ? POSTER.blush : POSTER.ink} />}
+                {p.focus && !finding && <Rings color={P.accent} />}
                 {finding && p.focus && (
-                  <View pointerEvents="none" style={{ position: 'absolute', left: -26, top: 24, width: 52, height: 52, borderRadius: 26, borderWidth: 3, borderColor: P.road }}>
-                    <Svg width={4} height={44} style={{ position: 'absolute', left: 21, top: -22 }}><Line x1={2} y1={0} x2={2} y2={44} stroke={P.road} strokeWidth={3} strokeDasharray="5,5" /></Svg>
+                  <View pointerEvents="none" style={{ position: 'absolute', left: -26, top: 24, width: 52, height: 52, borderRadius: 26, borderWidth: 3, borderColor: P.accent }}>
+                    <Svg width={4} height={44} style={{ position: 'absolute', left: 21, top: -22 }}><Line x1={2} y1={0} x2={2} y2={44} stroke={P.accent} strokeWidth={3} strokeDasharray="5,5" /></Svg>
                   </View>
                 )}
                 {p.focus && !finding && (
-                  <View pointerEvents="none" style={{ position: 'absolute', left: -38, top: -38, width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: P.isDark ? POSTER.blush : POSTER.ink }} />
+                  <View pointerEvents="none" style={{ position: 'absolute', left: -38, top: -38, width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: P.accent, opacity: 0.35 }} />
                 )}
                 <Pressable onPress={onPinPress ? () => onPinPress(p.id) : undefined} disabled={!onPinPress} hitSlop={12} accessibilityRole="button" accessibilityLabel={p.label ?? p.letter}
                   style={{ position: 'absolute', left: -21, top: finding && p.focus ? -46 : -21, alignItems: 'center' }}>
-                  <View style={{ width: 42, height: 42, borderRadius: 21, borderWidth: 3, borderColor: pinRing, backgroundColor: p.muted ? 'transparent' : pinFill, alignItems: 'center', justifyContent: 'center' }}>
-                    <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: p.muted ? 'transparent' : POSTER.ink, alignItems: 'center', justifyContent: 'center', borderWidth: p.muted ? 0 : 2, borderColor: POSTER.pink }}>
-                      <Text style={{ fontFamily: fonts.display, fontSize: 19, color: p.muted ? POSTER.ink : POSTER.pink }}>{p.letter.toUpperCase()}</Text>
+                  <View style={{ width: 42, height: 42, borderRadius: 21, borderWidth: 3, borderColor: p.muted ? P.accent : pinRing, backgroundColor: p.muted ? P.card : pinFill, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 4, alignItems: 'center', justifyContent: 'center' }}>
+                    <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' }}>
+                      <Text style={{ fontFamily: fonts.display, fontSize: 19, color: p.muted ? P.ink : P.accentInk }}>{p.letter.toUpperCase()}</Text>
                     </View>
                   </View>
-                  <View style={{ width: 34, height: 8, borderRadius: 4, marginTop: 3, backgroundColor: 'rgba(23,14,17,0.28)' }} />
                 </Pressable>
                 {!!p.label && <Tag text={p.label} style={{ position: 'absolute', left: -150, width: 300, top: (finding && p.focus ? -46 : -21) - (p.focus && !finding ? 78 : 44) }} />}
                 {!!p.note && <Tag text={p.note} pointer="up" style={{ position: 'absolute', left: -150, width: 300, top: p.focus && !finding ? 92 : 36 }} />}
@@ -311,8 +308,8 @@ export function StreetMap({ height, center, span, pins = [], you, streetLabel, o
             const { x, y } = project(you);
             return (
               <View pointerEvents="none" style={{ position: 'absolute', left: x - 30, top: y - 16, width: 60, alignItems: 'center' }}>
-                <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: POSTER.white, borderWidth: 3, borderColor: P.isDark ? POSTER.blush : POSTER.ink }} />
-                <Kicker color={P.isDark ? POSTER.blush : POSTER.ink} size={13} style={{ marginTop: 4 }}>You</Kicker>
+                <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: '#2D7FF9', borderWidth: 4, borderColor: '#FFFFFF', marginTop: 5, shadowColor: '#2D7FF9', shadowOpacity: 0.5, shadowRadius: 8, elevation: 3 }} />
+                <Kicker color={P.muted} size={11} style={{ marginTop: 4 }}>You</Kicker>
               </View>
             );
           })()}
@@ -340,21 +337,39 @@ export function whenWhere(e: Pick<CookoutEvent, 'start' | 'venue'>) {
 }
 
 /** The pinned flyer as it appears first on Discover: photo, title, date and place, with the ON TOP stamp. */
+const FACES = ['#E9B44C', '#8FB3D9', '#C98B6B', '#9BC59D'];
+/** A featured event as a big photo card: date badge, ON TOP stamp, and a dark caption with "+N going" and the price. */
 export function OnTopCard({ event, width, onPress, stamp = true }: { event: CookoutEvent; width: number; onPress?: () => void; stamp?: boolean }) {
-  const h = Math.round(width * 0.36);
-  const photoW = Math.round(width * 0.31);
+  const h = Math.round(width * 0.66);
+  const d = new Date(event.start);
+  const going = event.rsvps.length + event.items.reduce((a, i) => a + i.sold, 0);
+  const lo = event.isFree || event.items.length === 0 ? 0 : Math.min(...event.items.map((i) => i.price));
+  const price = lo === 0 ? 'Free' : `$${lo % 1 ? lo.toFixed(2) : lo}`;
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={`${event.title}, on top`}
-      style={{ width, paddingTop: stamp ? 26 : 0, paddingRight: stamp ? 26 : 0 }}>
-      <View style={{ flexDirection: 'row', height: h, borderWidth: 2, borderColor: POSTER.ink, backgroundColor: POSTER.white }}>
-        <DuoPhoto event={event} width={photoW} height={h - 4} />
-        <View style={{ width: 2, backgroundColor: POSTER.ink }} />
-        <View style={{ flex: 1, paddingHorizontal: 14, justifyContent: 'center', gap: 4 }}>
-          <Headline color={POSTER.ink} size={Math.min(36, width * 0.1)} lines={2}>{event.title}</Headline>
-          <Body color="#5E4E55" size={14}>{whenWhere(event)}</Body>
+      style={({ pressed }) => ({ width, height: h, borderRadius: 26, overflow: 'hidden', backgroundColor: POSTER.ink, transform: [{ scale: pressed ? 0.985 : 1 }] })}>
+      <DuoPhoto event={event} width={width} height={h} style={StyleSheet.absoluteFill} />
+      <View style={{ position: 'absolute', top: 12, left: 12, width: 52, height: 58, borderRadius: 14, backgroundColor: POSTER.white, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ fontFamily: fonts.displayBold, fontSize: 11, letterSpacing: 1, color: POSTER.hot }}>{['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][d.getDay()]}</Text>
+        <Text style={{ fontFamily: fonts.display, fontSize: 26, lineHeight: 28, color: POSTER.ink, includeFontPadding: false }}>{d.getDate()}</Text>
+      </View>
+      {stamp && <View style={{ position: 'absolute', right: 8, top: 8 }}><OnTopStamp size={Math.round(width * 0.2)} rotate={-8} /></View>}
+      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: 'rgba(17,12,14,0.86)', flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Headline color="#F7EFF2" size={Math.min(28, width * 0.08)} lines={1}>{event.title}</Headline>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            {going > 0 && (
+              <View style={{ flexDirection: 'row' }}>
+                {FACES.slice(0, Math.min(3, going)).map((f, i) => <View key={f} style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: f, borderWidth: 2, borderColor: '#110C0E', marginLeft: i ? -6 : 0 }} />)}
+              </View>
+            )}
+            <Text numberOfLines={1} style={{ flex: 1, fontFamily: fonts.body, fontSize: 13, color: '#D9CDD2' }}>{going > 0 ? `+${going} going · ` : ''}{whenWhere(event)}</Text>
+          </View>
+        </View>
+        <View style={{ height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: POSTER.pink, justifyContent: 'center' }}>
+          <Text style={{ fontFamily: fonts.bodyBold, fontSize: 15, color: '#FFFFFF' }}>{price}</Text>
         </View>
       </View>
-      {stamp && <View style={{ position: 'absolute', right: 0, top: 0 }}><OnTopStamp size={Math.round(width * 0.24)} rotate={-8} /></View>}
     </Pressable>
   );
 }

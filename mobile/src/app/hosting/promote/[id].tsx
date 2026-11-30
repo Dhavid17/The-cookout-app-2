@@ -81,9 +81,9 @@ export default function PinItOnTop() {
             <Pressable onPress={close} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close"><Ionicons name="close" size={30} color={P.ink} /></Pressable>
           </View>
 
-          <View style={{ backgroundColor: POSTER.pink, borderTopWidth: 2, borderBottomWidth: 2, borderColor: POSTER.ink, padding: 20, gap: 10 }}>
+          <View style={{ backgroundColor: POSTER.soft, marginHorizontal: 16, borderRadius: 26, padding: 20, gap: 10 }}>
             <Kicker color={POSTER.ink} size={12}>First thing on Discover</Kicker>
-            <OnTopCard event={e} width={Math.min(width - 40, 440)} />
+            <OnTopCard event={e} width={Math.min(width - 72, 440)} />
           </View>
 
           {iphone || notMine || ended ? (

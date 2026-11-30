@@ -83,9 +83,10 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 export default function RootLayout() {
   // Fonts are bundled with the app and served from our own domain on web — no Google Fonts requests.
   const [loaded, error] = useFonts({
-    Poppins_400Regular: require('../../assets/fonts/Poppins_400Regular.ttf'),
-    Poppins_500Medium: require('../../assets/fonts/Poppins_500Medium.ttf'),
-    Poppins_600SemiBold: require('../../assets/fonts/Poppins_600SemiBold.ttf'),
+    Archivo_400Regular: require('../../assets/fonts/Archivo_400Regular.ttf'),
+    Archivo_500Medium: require('../../assets/fonts/Archivo_500Medium.ttf'),
+    Archivo_600SemiBold: require('../../assets/fonts/Archivo_600SemiBold.ttf'),
+    Archivo_700Bold: require('../../assets/fonts/Archivo_700Bold.ttf'),
     BigShoulders_900Black: require('../../assets/fonts/BigShoulders_900Black.ttf'),
     Archivo_800ExtraBold: require('../../assets/fonts/Archivo_800ExtraBold.ttf'),
   });
