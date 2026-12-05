@@ -50,8 +50,7 @@ export default function Discover() {
 
   useEffect(() => {
     startTour('discover', [
-      { key: 'view-toggle', title: 'Two ways to browse', body: 'Flyers lets you swipe big posters. Board lists everything by day — great for planning the weekend.' },
-      { key: 'filters', title: 'One-tap filters', body: 'Narrow things down to this weekend, free events, food trucks or fundraisers.' },
+      { key: 'filters', title: 'One-tap filters', body: 'Narrow things down to this weekend, free events, food trucks or fundraisers. The map up top shows the food trucks out right now.' },
       { key: 'tab-center', title: me.role === 'guest' ? 'Your tickets live here' : me.role === 'host' ? 'Your hosting hub' : 'Admin console', body: me.role === 'guest' ? 'Every plate and RSVP with the QR code you show at the door.' : me.role === 'host' ? 'Create flyers, track sales and scan guests in.' : 'Review new events, reviews and reports.' },
       { key: 'tabbar', title: 'Everything else', body: 'Your inbox, and You for your profile & settings. Search is the bar at the top of Discover. You can replay this tour from Settings.' },
     ], params.tour === '1');
