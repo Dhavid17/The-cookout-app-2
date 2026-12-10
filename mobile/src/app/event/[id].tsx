@@ -1,3 +1,5 @@
+import { VolunteerSection } from '@/components/Volunteers';
+import { EventTeam } from '@/components/Pros';
 import React, { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Linking, Modal, Platform, Pressable, Share, View, useWindowDimensions } from 'react-native';
 import Animated, { Extrapolation, FadeInDown, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -207,25 +209,9 @@ export default function EventPage() {
             <Txt>{e.description}</Txt>
           </View>
 
-          {e.volunteerRoles.length > 0 && !ended && (
-            <View style={{ gap: 12 }}>
-              <Txt v="h2">Lend a hand</Txt>
-              <Txt muted>The host is looking for volunteers. Pick a shift.</Txt>
-              {e.volunteerRoles.map((r) => {
-                const mine = r.takenBy.includes(me.id);
-                const full = r.takenBy.length >= r.slots;
-                return (
-                  <Card key={r.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <View style={{ flex: 1 }}>
-                      <Txt v="h3">{r.title}</Txt>
-                      <Txt v="small" muted>{r.shift} · {r.slots - r.takenBy.length} of {r.slots} spots open</Txt>
-                    </View>
-                    {!isOwner && <Button small kind={mine ? 'secondary' : 'ink'} title={mine ? 'Signed up ✓' : full ? 'Full' : 'Sign up'} disabled={full && !mine} onPress={() => { tap('success'); useApp.getState().toggleVolunteer(e.id, r.id); }} />}
-                  </Card>
-                );
-              })}
-            </View>
-          )}
+          <EventTeam e={e} />
+
+          {!ended && <VolunteerSection e={e} isOwner={isOwner} />}
 
           <View style={{ gap: 12 }}>
             <Row style={{ justifyContent: 'space-between' }}>

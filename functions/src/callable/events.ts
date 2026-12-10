@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { db, FieldValue, nowIso } from '../lib/core';
 import { requireAdmin, requireUser } from '../lib/guards';
 import { notify, notifyAdmins, notifyMany } from '../lib/notify';
-import { FREE_EVENT_LIMIT, planAllows, type Plan } from '../lib/plans';
+import { FREE_EVENT_LIMIT, LIMIT_STATUSES, planAllows, type Plan } from '../lib/plans';
 import { rateLimit } from '../lib/rateLimit';
 import { eventInput, id, parse, text } from '../lib/validate';
 import { newId } from '../lib/codes';
@@ -47,8 +47,8 @@ export const saveEvent = onCall(opts, async (req) => {
       if (prev.status === 'cancelled') throw new HttpsError('failed-precondition', 'Cancelled events can’t be edited.');
       if (new Date(prev.end).getTime() < Date.now()) throw new HttpsError('failed-precondition', 'This event has ended.');
     } else if (!planAllows(plan, 'unlimited')) {
-      const active = await tx.get(db.collection('events').where('hostId', '==', c.uid).where('status', 'in', ['draft', 'pending', 'changes', 'approved']).count());
-      if (active.data().count >= FREE_EVENT_LIMIT) throw new HttpsError('resource-exhausted', `Free plan allows ${FREE_EVENT_LIMIT} events. Upgrade for more.`);
+      const made = await tx.get(db.collection('events').where('hostId', '==', c.uid).where('status', 'in', [...LIMIT_STATUSES]).count());
+      if (made.data().count >= FREE_EVENT_LIMIT) throw new HttpsError('resource-exhausted', `The Free plan includes ${FREE_EVENT_LIMIT} events. Upgrade to create more.`);
     }
     // Preserve sold counts; never let quantity drop below what's already sold; never remove sold items.
     const prevItems: { id: string; sold: number }[] = prev?.items ?? [];
@@ -161,41 +161,7 @@ export const setTruckLocation = onCall(opts, async (req) => {
   return { ok: true };
 });
 
-export const addVolunteerRole = onCall(opts, async (req) => {
-  const c = await requireUser(req);
-  const { eventId, title, shift, slots } = parse(z.object({ eventId: id, title: text(2, 40), shift: text(2, 40), slots: z.number().int().min(1).max(100) }).strict(), req.data);
-  if (!planAllows(c.plan as Plan, 'volunteers')) throw new HttpsError('permission-denied', 'Volunteer roles need the Platinum plan.');
-  const ref = db.doc(`events/${eventId}`);
-  await db.runTransaction(async (tx) => {
-    const e = (await tx.get(ref)).data();
-    if (!e || e.hostId !== c.uid) throw new HttpsError('permission-denied', 'Not your event.');
-    if ((e.volunteerRoles ?? []).length >= 20) throw new HttpsError('resource-exhausted', 'Up to 20 roles per event.');
-    tx.update(ref, { volunteerRoles: [...(e.volunteerRoles ?? []), { id: newId(), title, shift, slots, takenBy: [] }] });
-  });
-  return { ok: true };
-});
-
-export const toggleVolunteer = onCall(opts, async (req) => {
-  const c = await requireUser(req);
-  await rateLimit(`volunteer:${c.uid}`, 30, 3600);
-  const { eventId, roleId } = parse(z.object({ eventId: id, roleId: id }).strict(), req.data);
-  const ref = db.doc(`events/${eventId}`);
-  const out = await db.runTransaction(async (tx) => {
-    const e = (await tx.get(ref)).data();
-    if (!e || e.status !== 'approved') throw new HttpsError('not-found', 'Event not found.');
-    if (e.hostId === c.uid) throw new HttpsError('failed-precondition', 'Hosts manage roles from the dashboard.');
-    const roles = (e.volunteerRoles ?? []) as { id: string; title: string; slots: number; takenBy: string[] }[];
-    const r = roles.find((x) => x.id === roleId);
-    if (!r) throw new HttpsError('not-found', 'Role not found.');
-    const has = r.takenBy.includes(c.uid);
-    if (!has && r.takenBy.length >= r.slots) throw new HttpsError('resource-exhausted', 'That shift is full.');
-    r.takenBy = has ? r.takenBy.filter((u) => u !== c.uid) : [...r.takenBy, c.uid];
-    tx.update(ref, { volunteerRoles: roles });
-    return { joined: !has, hostId: e.hostId as string, title: r.title, eventTitle: e.title as string };
-  });
-  if (out.joined) await notify(out.hostId, 'request', 'New volunteer', `Someone offered to help with ${out.title} at ${out.eventTitle}.`, `/hosting/manage/${eventId}?tab=volunteers`, { fromUid: c.uid });
-  return { joined: out.joined };
-});
+// Volunteer roles and applications live in ./volunteers.ts.
 
 
 /** Join or leave the "notify me" list of a sold-out event. Names on the list stay private (subcollection, server only). */

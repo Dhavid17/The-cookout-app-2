@@ -10,7 +10,7 @@ import { fb } from './firebase';
 import { threadIdFor, toEvent } from './live';
 import { uploadMedia, isRemote } from './upload';
 import { useApp } from '@/store/app';
-import type { CookoutEvent, Report, TruckLocation, User, VolunteerRole } from '@/data/types';
+import type { CookoutEvent, ProProfile, Report, TruckLocation, User, VolunteerProfile, VolunteerRole } from '@/data/types';
 
 const me = () => {
   const s = useApp.getState();
@@ -79,7 +79,14 @@ export const remote = {
   requestJoin: (eventId: string, note: string) => api.requestJoin({ eventId, note }),
   respondRequest: (requestId: string, accept: boolean) => api.respondRequest({ requestId, accept }),
   checkIn: (eventId: string, code: string) => api.checkIn({ eventId, code }),
-  toggleVolunteer: (eventId: string, roleId: string) => api.toggleVolunteer({ eventId, roleId }),
+  applyVolunteer: (eventId: string, roleId: string, form: VolunteerProfile) => {
+    // Optional fields go only when filled; the server rejects unknown or empty-but-invalid values.
+    const f: Record<string, unknown> = { ...form };
+    for (const k of ['state', 'gender', 'experienceNote'] as const) if (!f[k]) delete f[k];
+    return api.applyVolunteer({ eventId, roleId, form: f as VolunteerProfile });
+  },
+  respondVolunteer: (appId: string, accept: boolean) => api.respondVolunteer({ appId, accept }),
+  withdrawVolunteer: (eventId: string) => api.withdrawVolunteer({ eventId }),
   addReview: (eventId: string, rating: number, text: string) => api.addReview({ eventId, rating, text }),
 
   // ---- messages & notifications ----
@@ -148,6 +155,23 @@ export const remote = {
     return api.setTruckLocation({ eventId, live: !!loc?.live, mode: at.mode, lat: at.lat, lng: at.lng, ...(loc?.holdUntil ? { hold: true } : {}) });
   },
   addVolunteerRole: (eventId: string, r: Omit<VolunteerRole, 'id' | 'takenBy'>) => api.addVolunteerRole({ eventId, title: r.title, shift: r.shift, slots: r.slots }),
+  removeVolunteerRole: (eventId: string, roleId: string) => api.removeVolunteerRole({ eventId, roleId }),
+
+  // ---- professionals ----
+  async saveProProfile(p: Omit<ProProfile, 'id' | 'rating' | 'reviewCount' | 'bookingsDone' | 'createdAt' | 'updatedAt'>) {
+    const photos: string[] = [];
+    for (const uri of p.photos.slice(0, 8)) photos.push(isRemote(uri) ? uri : await uploadMedia(uri, 'pros'));
+    await api.saveProProfile({
+      businessName: p.businessName, category: p.category, tagline: p.tagline, bio: p.bio, area: p.area, priceFrom: p.priceFrom, priceUnit: p.priceUnit,
+      yearsExperience: p.yearsExperience, photos, listed: p.listed,
+      ...(p.instagram ? { instagram: p.instagram } : {}), ...(p.website ? { website: p.website } : {}),
+    });
+    return photos;
+  },
+  requestBooking: (eventId: string, proId: string, note: string, budget?: number) => api.requestBooking({ eventId, proId, note, ...(budget ? { budget } : {}) }),
+  respondBooking: (bookingId: string, accept: boolean) => api.respondBooking({ bookingId, accept }),
+  cancelBooking: (bookingId: string) => api.cancelBooking({ bookingId }),
+  reviewBooking: (bookingId: string, rating: number, text: string) => api.reviewBooking({ bookingId, rating, text }),
 
   // ---- admin ----
   reviewEvent: (eventId: string, decision: 'approve' | 'changes' | 'reject', note?: string) => api.adminReviewEvent({ eventId, decision, ...(note ? { note } : {}) }),

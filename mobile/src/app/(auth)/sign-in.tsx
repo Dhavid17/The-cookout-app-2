@@ -13,6 +13,7 @@ import { finishLiveSignIn } from '@/services/session';
 const DEMO = [
   { label: 'Guest', email: 'guest@cookout.app', icon: 'person-outline' as const },
   { label: 'Host', email: 'host@cookout.app', icon: 'flame-outline' as const },
+  { label: 'Pro (planner)', email: 'pro@cookout.app', icon: 'briefcase-outline' as const },
   { label: 'Admin', email: 'admin@cookout.app', icon: 'shield-checkmark-outline' as const },
 ];
 

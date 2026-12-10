@@ -11,6 +11,7 @@ import { isThisWeekend, lowestPrice, miles } from '@/lib/format';
 import { currentPosition } from '@/services/location';
 import { DEFAULT_CENTER } from '@/data/seed';
 import { DIET_LABEL, DIET_TAGS, type DietTag } from '@/data/types';
+import { hostStats, rankEvents } from '@/lib/ranking';
 
 type F = 'now' | 'following' | 'weekend' | 'free' | 'under15' | 'near';
 const FILTERS: { key: F; label: string }[] = [
@@ -23,6 +24,7 @@ export default function Search() {
   const me = useMe()!;
   const events = useApp((s) => s.events);
   const users = useApp((s) => s.users);
+  const reviews = useApp((s) => s.reviews);
   const [q, setQ] = useState('');
   const [f, setF] = useState<F[]>([]);
   const [diet, setDiet] = useState<DietTag[]>([]);
@@ -31,7 +33,7 @@ export default function Search() {
 
   const results = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return events.filter((e) => {
+    const found = events.filter((e) => {
       if (!isLive(e) || me.blocked.includes(e.hostId)) return false;
       if (f.includes('now') && new Date(e.start).getTime() > Date.now()) return false;
       if (f.includes('following') && !me.following?.includes(e.hostId)) return false;
@@ -44,8 +46,9 @@ export default function Search() {
       const host = users.find((u) => u.id === e.hostId);
       const hay = [e.title, e.tagline, e.category, e.description, e.venue.name, e.venue.address, host?.name, host?.groupName, ...e.items.map((i) => `${i.name} ${i.description ?? ''}`)].join(' ').toLowerCase();
       return t.split(/\s+/).every((w) => hay.includes(w));
-    }).sort((a, b) => +new Date(a.start) - +new Date(b.start));
-  }, [q, f, diet, events, users, me.blocked, me.following, pos]);
+    });
+    return rankEvents(found, hostStats(users, reviews));
+  }, [q, f, diet, events, users, reviews, me.blocked, me.following, pos]);
 
   const active = q.trim().length > 0 || f.length > 0 || diet.length > 0;
 

@@ -77,12 +77,12 @@ export default function PinItOnTop() {
         <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 20 }} bounces={false}>
           <View style={{ alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: '#C9C2C5', marginTop: 10 }} />
           <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 14 }}>
-            <Headline color={P.ink} size={Math.min(60, width * 0.15)} style={{ flex: 1 }}>{done ? 'You’re on top' : 'Pin it on top'}</Headline>
+            <Headline color={P.ink} size={Math.min(60, width * 0.15)} style={{ flex: 1 }}>{done ? 'You’re on top' : 'Advertise it'}</Headline>
             <Pressable onPress={close} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close"><Ionicons name="close" size={30} color={P.ink} /></Pressable>
           </View>
 
           <View style={{ backgroundColor: POSTER.soft, marginHorizontal: 16, borderRadius: 26, padding: 20, gap: 10 }}>
-            <Kicker color={POSTER.ink} size={12}>First thing on Discover</Kicker>
+            <Kicker color={POSTER.ink} size={12}>Shown first on Discover and in search</Kicker>
             <OnTopCard event={e} width={Math.min(width - 72, 440)} />
           </View>
 
@@ -96,7 +96,7 @@ export default function PinItOnTop() {
           ) : done ? (
             <View style={{ padding: 20, gap: 16, alignItems: 'center' }}>
               <OnTopStamp size={110} rotate={-8} />
-              <Body color={P.ink} style={{ textAlign: 'center' }}>{untilWords} Everyone browsing Discover sees it first.</Body>
+              <Body color={P.ink} style={{ textAlign: 'center' }}>{untilWords} Everyone browsing Discover and search sees it first.</Body>
               <Pill kind="ink" accent={P.bg} ink={P.ink} title="Done" style={{ alignSelf: 'stretch' }} onPress={close} />
             </View>
           ) : (

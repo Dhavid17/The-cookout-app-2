@@ -1,5 +1,5 @@
 /**
- * Test builds only: thecookout://demo-login?as=guest|host|admin signs in a sample account and skips the intro and
+ * Test builds only: thecookout://demo-login?as=guest|host|admin|pro signs in a sample account and skips the intro and
  * tours, so the automatic emulator check can open every screen. Live builds have no sample accounts and this
  * screen just goes home.
  */
@@ -9,7 +9,7 @@ import { Redirect, useLocalSearchParams } from 'expo-router';
 import { SHOW_DEMO_TOOLS } from '@/services/config';
 import { useApp } from '@/store/app';
 
-const ACCOUNTS: Record<string, string> = { guest: 'guest@cookout.app', host: 'host@cookout.app', admin: 'admin@cookout.app' };
+const ACCOUNTS: Record<string, string> = { guest: 'guest@cookout.app', host: 'host@cookout.app', admin: 'admin@cookout.app', pro: 'pro@cookout.app' };
 
 export default function DemoLogin() {
   const { as } = useLocalSearchParams<{ as?: string }>();

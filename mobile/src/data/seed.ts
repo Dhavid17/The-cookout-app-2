@@ -1,6 +1,6 @@
 import { addDays, addHours, setHours, setMinutes, startOfDay, nextSaturday, nextSunday, nextFriday } from 'date-fns';
 import { LIVE } from '@/services/config';
-import type { AppNotification, CookoutEvent, JoinRequest, Report, Review, Thread, Ticket, User } from './types';
+import type { Booking, ProProfile, ProReview, VolunteerApp, VolunteerProfile, AppNotification, CookoutEvent, JoinRequest, Report, Review, Thread, Ticket, User } from './types';
 
 export const DEFAULT_CENTER = { lat: 33.7365, lng: -84.4125 }; // West End, Atlanta, GA (used when location is off)
 
@@ -20,13 +20,19 @@ export const seedUsers: User[] = [
   { id: 'u_bayou', name: 'Bayou Bowl', email: 'bayou@cookout.app', password: DEMO_PW, bio: 'Gumbo, étouffée and red beans out of a 1979 step van.', role: 'host', interests: ['Food trucks'], area: 'Edgewood', notif, plan: 'gold', hostType: 'commercial', stripeConnected: true, blocked: [], joinedAt: ago(120) },
   { id: 'u_halal', name: 'Halal Grill', email: 'halal@cookout.app', password: DEMO_PW, bio: 'Chicken and lamb over rice, white sauce on everything.', role: 'host', interests: ['Food trucks'], area: 'West End', notif, plan: 'gold', hostType: 'commercial', stripeConnected: true, blocked: [], joinedAt: ago(200) },
   { id: 'u_guest', name: 'Jordan Ellis', email: 'guest@cookout.app', password: DEMO_PW, role: 'guest', interests: ['Food', 'Music', 'Food trucks'], area: 'West End, Atlanta', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], following: ['u_dee', 'u_smoke'], joinedAt: ago(40) },
-  { id: 'u_dee', name: "Mama Dee's Kitchen", email: 'host@cookout.app', password: DEMO_PW, bio: 'Soul food plates out of my backyard since 2011. Oxtails on Saturdays, fish on Fridays.', role: 'host', interests: ['Food', 'Family'], area: 'Southwest Atlanta', notif, plan: 'gold', hostType: 'individual', stripeConnected: true, blocked: [], joinedAt: ago(300) },
+  { id: 'u_dee', name: "Mama Dee's Kitchen", email: 'host@cookout.app', password: DEMO_PW, bio: 'Soul food plates out of my backyard since 2011. Oxtails on Saturdays, fish on Fridays.', role: 'host', interests: ['Food', 'Family'], area: 'Southwest Atlanta', notif, plan: 'platinum', hostType: 'individual', stripeConnected: true, blocked: [], joinedAt: ago(300) },
   { id: 'u_zion', name: 'Greater Mt. Zion Church', email: 'zion@cookout.app', password: DEMO_PW, bio: 'Fish fries, fellowship and fundraisers for our youth choir.', role: 'host', interests: ['Church', 'Fundraisers'], area: 'Vine City', notif, plan: 'platinum', hostType: 'group', groupName: 'Greater Mt. Zion', stripeConnected: true, blocked: [], joinedAt: ago(200) },
   { id: 'u_smoke', name: 'Smoke Ring BBQ', email: 'smoke@cookout.app', password: DEMO_PW, bio: 'Texas-style brisket on wheels. Follow the smoke.', role: 'host', interests: ['Food trucks'], area: 'Old Fourth Ward', notif, plan: 'gold', hostType: 'commercial', stripeConnected: true, blocked: [], joinedAt: ago(150) },
   { id: 'u_rec', name: 'Westside Rec League', email: 'rec@cookout.app', password: DEMO_PW, bio: 'Pickup games, field days and the best hot dogs in the county.', role: 'host', interests: ['Sports'], area: 'Adair Park', notif, plan: 'silver', hostType: 'group', stripeConnected: false, blocked: [], joinedAt: ago(120) },
   { id: 'u_kool', name: 'DJ Kool Breeze', email: 'kool@cookout.app', password: DEMO_PW, bio: 'Old school, new school, block party school.', role: 'host', interests: ['Music', 'Dancing'], area: 'East Point', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], joinedAt: ago(90) },
   { id: 'u_admin', name: 'Cookout Team', email: 'admin@cookout.app', password: DEMO_PW, role: 'admin', interests: [], area: 'HQ', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], joinedAt: ago(400) },
   { id: 'u_tasha', name: 'Tasha M.', email: 'tasha@example.com', role: 'guest', interests: ['Food'], area: 'Decatur', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], joinedAt: ago(60) },
+  { id: 'u_bree', name: 'Bree Carter', email: 'pro@cookout.app', password: DEMO_PW, bio: 'I plan the parties so you can enjoy them.', role: 'guest', interests: ['Music', 'Family'], area: 'Castleberry Hill', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], joinedAt: ago(220) },
+  { id: 'u_snap', name: 'Andre Okafor', email: 'snap@example.com', role: 'guest', interests: ['Food'], area: 'Midtown', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], joinedAt: ago(180) },
+  { id: 'u_lyric', name: 'Lyric James', email: 'lyric@example.com', role: 'guest', interests: ['Music'], area: 'College Park', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], joinedAt: ago(140) },
+  { id: 'u_glow', name: 'Nia Brooks', email: 'glow@example.com', role: 'guest', interests: ['Family'], area: 'Decatur', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], joinedAt: ago(100) },
+  { id: 'u_pour', name: 'Kevin Diaz', email: 'pour@example.com', role: 'guest', interests: ['Music'], area: 'Old Fourth Ward', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], joinedAt: ago(80) },
+  { id: 'u_ana', name: 'Ana Lopez', email: 'ana@example.com', role: 'guest', interests: ['Food', 'Family'], area: 'Westview', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], joinedAt: ago(20) },
   { id: 'u_marcus', name: 'Marcus B.', email: 'marcus@example.com', role: 'guest', interests: ['Sports'], area: 'College Park', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], joinedAt: ago(30) },
 ];
 
@@ -57,6 +63,11 @@ export const seedEvents: CookoutEvent[] = [
       { id: 's4', start: at(sat, 15), capacity: 25, taken: 3 },
       { id: 's5', start: at(sat, 16), capacity: 25, taken: 0 },
     ],
+    volunteerRoles: [
+      { id: 'vo1', title: 'Plate line', shift: '11:30 AM – 3:00 PM', slots: 3, takenBy: ['u_marcus'] },
+      { id: 'vo2', title: 'Cleanup crew', shift: '5:00 – 7:00 PM', slots: 2, takenBy: [] },
+    ],
+    team: [{ proId: 'u_kool', businessName: 'DJ Kool Breeze', category: 'DJ' }],
   },
   {
     ...base, id: 'e_fishfry', hostId: 'u_zion', title: 'Friday Fish Fry', tagline: 'Youth choir fundraiser', category: 'Fundraiser',
@@ -239,4 +250,46 @@ export const seedNotifications: AppNotification[] = [
 export const seedReports: Report[] = [
   { id: 'rp1', reporterId: 'u_tasha', targetType: 'review', targetId: 'r3', reason: 'Spam or advertising', status: 'open', createdAt: ago(0.8) },
   { id: 'rp2', reporterId: 'u_guest', targetType: 'user', targetId: 'u_marcus', reason: 'Harassment', details: 'Kept messaging after I said no thanks.', status: 'open', createdAt: ago(2) },
+];
+
+// ---------- volunteers ----------
+const form = (name: string, extra: Partial<VolunteerProfile> = {}): VolunteerProfile => ({
+  name, email: `${name.split(' ')[0].toLowerCase()}@example.com`, phone: '(404) 555-0134', city: 'Atlanta', state: 'GA',
+  emergencyName: 'Pat Ellis', emergencyRelation: 'Sister', emergencyPhone: '(404) 555-0188', volunteeredBefore: true,
+  experienceNote: 'Served at our church fish fry for three years.', areas: ['Food'], level: 'experienced', preferredRole: 'volunteer',
+  skills: ['Cooking & food prep', 'Serving'], ...extra,
+});
+
+export const seedVolunteerApps: VolunteerApp[] = [
+  { id: 'e_oxtail_u_marcus', eventId: 'e_oxtail', hostId: 'u_dee', roleId: 'vo1', userId: 'u_marcus', status: 'approved', form: form('Marcus Bell'), createdAt: ago(3), decidedAt: ago(2) },
+  { id: 'e_oxtail_u_tasha', eventId: 'e_oxtail', hostId: 'u_dee', roleId: 'vo1', userId: 'u_tasha', status: 'pending', form: form('Tasha Moore', { level: 'beginner', volunteeredBefore: false, experienceNote: undefined, skills: ['Serving', 'Greeting & check-in'], areas: ['Hospitality'] }), createdAt: ago(0.4) },
+  { id: 'e_oxtail_u_ana', eventId: 'e_oxtail', hostId: 'u_dee', roleId: 'vo2', userId: 'u_ana', status: 'pending', form: form('Ana Lopez', { preferredRole: 'lead', skills: ['Setup & teardown', 'Cleanup', 'Kids area'], areas: ['Logistics', 'Kids & family'] }), createdAt: ago(0.2) },
+  { id: 'e_fishfry_u_marcus', eventId: 'e_fishfry', hostId: 'u_zion', roleId: 'v1', userId: 'u_marcus', status: 'approved', form: form('Marcus Bell'), createdAt: ago(6), decidedAt: ago(5) },
+  { id: 'e_fishfry_u_tasha', eventId: 'e_fishfry', hostId: 'u_zion', roleId: 'v3', userId: 'u_tasha', status: 'approved', form: form('Tasha Moore'), createdAt: ago(6), decidedAt: ago(5) },
+];
+
+// ---------- professionals ----------
+const pro = (p: Omit<ProProfile, 'photos' | 'listed' | 'createdAt' | 'updatedAt'> & Partial<ProProfile>): ProProfile => ({ photos: [], listed: true, createdAt: ago(60), updatedAt: ago(3), ...p });
+export const seedPros: ProProfile[] = [
+  pro({ id: 'u_kool', businessName: 'DJ Kool Breeze', category: 'DJ', tagline: 'Old school, new school, block party school', bio: 'Fifteen years rocking cookouts, reunions and block parties across the Westside. I bring my own speakers and lights, read the crowd, and keep the aunties and the kids on the floor.', area: 'East Point & Westside', priceFrom: 300, priceUnit: 'event', yearsExperience: 15, instagram: 'djkoolbreeze', rating: 5, reviewCount: 3, bookingsDone: 41 }),
+  pro({ id: 'u_bree', businessName: 'Bree Carter Events', category: 'Event planner', tagline: 'Cookouts, reunions and fundraisers, start to finish', bio: 'Tell me the vibe and the budget. I handle vendors, permits, tents, timelines and the day-of run sheet so you get to enjoy your own party.', area: 'All of metro Atlanta', priceFrom: 450, priceUnit: 'event', yearsExperience: 8, website: 'https://example.com/bree', rating: 5, reviewCount: 2, bookingsDone: 26 }),
+  pro({ id: 'u_snap', businessName: 'Snap & Savor', category: 'Photographer', tagline: 'Food, families and candid moments', bio: 'Event and food photography. Edited gallery in 72 hours, ready for your flyers and socials.', area: 'Midtown, Downtown, Westside', priceFrom: 85, priceUnit: 'hour', yearsExperience: 6, instagram: 'snapandsavor', rating: 5, reviewCount: 1, bookingsDone: 18 }),
+  pro({ id: 'u_lyric', businessName: 'MC Lyric', category: 'MC / Host', tagline: 'Keeps the program moving and the crowd laughing', bio: 'Raffles, auctions, youth awards and talent shows. Bilingual (English/Spanish) hosting with my own mic.', area: 'Southside', priceFrom: 200, priceUnit: 'event', yearsExperience: 9, rating: 5, reviewCount: 1, bookingsDone: 12 }),
+  pro({ id: 'u_glow', businessName: 'Glow Decor & Rentals', category: 'Decor & rentals', tagline: 'Tents, tables, lights and balloon walls', bio: '20x20 tents, banquet tables, chairs, string lights and balloon garlands. Delivery, setup and pickup included inside the perimeter.', area: 'Decatur & East Atlanta', priceFrom: 250, priceUnit: 'event', yearsExperience: 5, rating: 0, reviewCount: 0, bookingsDone: 4 }),
+  pro({ id: 'u_pour', businessName: 'Pour Decisions Bar Co.', category: 'Bartender', tagline: 'Licensed mobile bar, mocktails too', bio: 'Licensed and insured bartenders with a mobile bar. Signature punch, mocktails for the kids, and we check IDs.', area: 'Old Fourth Ward', priceFrom: 60, priceUnit: 'hour', yearsExperience: 4, rating: 4, reviewCount: 1, bookingsDone: 9 }),
+];
+export const seedProReviews: ProReview[] = [
+  { id: 'pr1', proId: 'u_kool', hostId: 'u_dee', rating: 5, text: 'Had the whole backyard dancing till the plates ran out. Booking him again.', eventTitle: 'Fried Chicken Friday', createdAt: ago(9) },
+  { id: 'pr2', proId: 'u_kool', hostId: 'u_zion', rating: 5, text: 'Kept it clean for the church crowd and still turned it up.', eventTitle: 'Summer Fish Fry', createdAt: ago(40) },
+  { id: 'pr3', proId: 'u_kool', hostId: 'u_rec', rating: 5, text: 'On time, great sound, read the room.', eventTitle: 'Field Day', createdAt: ago(70) },
+  { id: 'pr4', proId: 'u_bree', hostId: 'u_zion', rating: 5, text: 'Bree ran our fundraiser like clockwork. Worth every penny.', eventTitle: 'Youth Choir Gala', createdAt: ago(30) },
+  { id: 'pr5', proId: 'u_bree', hostId: 'u_rec', rating: 5, text: 'Great planner, very organized.', eventTitle: 'Field Day', createdAt: ago(80) },
+  { id: 'pr6', proId: 'u_snap', hostId: 'u_dee', rating: 5, text: 'Our flyer photos have never looked this good.', eventTitle: 'Oxtail Saturday', createdAt: ago(15) },
+  { id: 'pr7', proId: 'u_lyric', hostId: 'u_zion', rating: 5, text: 'Kept the raffle fun and fast.', eventTitle: 'Winter Fish Fry', createdAt: ago(25) },
+  { id: 'pr8', proId: 'u_pour', hostId: 'u_kool', rating: 4, text: 'Good drinks, set up took a while.', eventTitle: 'Block Party', createdAt: ago(35) },
+];
+export const seedBookings: Booking[] = [
+  { id: 'e_oxtail_u_kool', eventId: 'e_oxtail', hostId: 'u_dee', proId: 'u_kool', note: 'Old school soul and R&B from noon to 6. Power is by the garage.', budget: 300, status: 'accepted', createdAt: ago(5), decidedAt: ago(4) },
+  { id: 'e_oxtail_u_snap', eventId: 'e_oxtail', hostId: 'u_dee', proId: 'u_snap', note: 'Two hours of plate and crowd photos for next month’s flyer.', budget: 170, status: 'pending', createdAt: ago(0.5) },
+  { id: 'e_block_u_bree', eventId: 'e_block', hostId: 'u_kool', proId: 'u_bree', note: 'Need help with the street closure permit and vendor layout.', budget: 500, status: 'pending', createdAt: ago(1) },
 ];

@@ -12,6 +12,8 @@ import { Body, Headline, Kicker, OnTopCard, OnTopStamp, Pill as PosterPill, POST
 import { boostProgress } from '@/lib/boost';
 import { statusPill } from '@/components/HostDashboard';
 import { LiveDot } from '@/components/motion';
+import { HostVolunteers } from '@/components/Volunteers';
+import { EventTeam } from '@/components/Pros';
 import { BOOST_OPTIONS, isFeatured, isTruckOut, planAllows, useApp, useEvent, useMe } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
 import { clock, fullDate, money2, relTime, revenue, shortClock, sinceWords, sold, timeRange, ago } from '@/lib/format';
@@ -134,10 +136,10 @@ export default function ManageEvent() {
           {!featured && live && Platform.OS !== 'ios' && (
             <View style={{ borderRadius: 22, backgroundColor: POSTER.soft, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={{ flex: 1 }}>
-                <Body color={POSTER.ink} bold size={18}>Put your flyer on top of Discover</Body>
-                <Body color={POSTER.ink} size={14}>From ${cheapestBoost.toFixed(2)}, once</Body>
+                <Body color={POSTER.ink} bold size={18}>Advertise this event</Body>
+                <Body color={POSTER.ink} size={14}>Shown first on Discover and in search · from ${cheapestBoost.toFixed(2)}, once</Body>
               </View>
-              <PosterPill small title="Pick days" onPress={() => router.push(`/hosting/promote/${e.id}`)} />
+              <PosterPill small title="Advertise" onPress={() => router.push(`/hosting/promote/${e.id}`)} />
             </View>
           )}
         </View>
@@ -161,6 +163,7 @@ export default function ManageEvent() {
                 <Stat tone="accent" label={e.items.length ? 'Sales' : 'RSVPs'} value={e.items.length ? `$${revenue(e).toFixed(0)}` : String(e.rsvps.length)} sub={e.items.length ? `${sold(e)} sold` : `of ${e.capacity}`} />
                 <Stat label="Checked in" value={`${checkedIn}`} sub={`of ${tickets.length} tickets`} />
               </Row>
+              <Card style={{ gap: 10 }}><EventTeam e={e} host /></Card>
               {waiting > 0 && !ended && (
                 <Card tone="alt" style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
                   <Ionicons name="notifications" size={20} color={c.accent} />
@@ -303,17 +306,7 @@ export default function ManageEvent() {
           )}
 
           {tab === 'volunteers' && (canVolunteers ? (
-            <>
-              {e.volunteerRoles.length === 0 && <Empty icon="hand-right-outline" title="No volunteer roles yet" body="Post roles and shifts — guests can offer to lend a hand from your event page." />}
-              {e.volunteerRoles.map((r) => (
-                <Card key={r.id} style={{ gap: 8 }}>
-                  <Row style={{ justifyContent: 'space-between' }}><Txt v="h3">{r.title}</Txt><Pill tone={r.takenBy.length >= r.slots ? 'green' : 'soft'} label={`${r.takenBy.length}/${r.slots}`} /></Row>
-                  <Txt v="small" muted>{r.shift}</Txt>
-                  {r.takenBy.map((u) => <Row key={u} gap={8}><Avatar name={name(u)} size={26} /><Txt>{name(u)}</Txt><View style={{ flex: 1 }} /><IconBtn name="chatbubble-outline" size={32} label={`Message ${name(u)}`} onPress={() => router.push(`/chat/${useApp.getState().openThread(u)}`)} /></Row>)}
-                </Card>
-              ))}
-              {!ended && <Button kind="ghost" icon="add" title="Add a volunteer role" onPress={() => setRoleOpen(true)} />}
-            </>
+            <HostVolunteers e={e} onAddRole={() => setRoleOpen(true)} />
           ) : <Locked what="Volunteer roles" plan="Platinum" />)}
 
           {tab === 'orders' && (

@@ -12,7 +12,7 @@ import {
 } from 'firebase/firestore';
 import { fb } from './firebase';
 import { useApp } from '@/store/app';
-import type { AppNotification, CookoutEvent, JoinRequest, Message, Report, Review, Thread, Ticket, User } from '@/data/types';
+import type { AppNotification, Booking, CookoutEvent, JoinRequest, Message, ProProfile, ProReview, Report, Review, Thread, Ticket, User, VolunteerApp } from '@/data/types';
 
 const undef = <T extends Record<string, unknown>>(o: T): T => {
   // Firestore stores "no value" as null; the app's types use undefined.
@@ -27,7 +27,14 @@ export const toEvent = (id: string, d: DocumentData): CookoutEvent => undef({
   capacity: d.capacity ?? 0, items: d.items ?? [], isFree: !!d.isFree, isPrivate: !!d.isPrivate, donations: !!d.donations,
   status: d.status, adminNote: d.adminNote, flyer: d.flyer ?? { palette: 0, motif: 'sun' }, coverUri: d.coverUri, videoUri: d.videoUri,
   featuredUntil: d.featuredUntil, featuredFrom: d.featuredFrom ?? undefined, truck: d.truck, volunteerRoles: d.volunteerRoles ?? [], rsvps: d.rsvps ?? [],
-  pickupSlots: d.pickupSlots ?? [], waitlistCount: d.waitlistCount ?? 0, waitlist: [], createdAt: d.createdAt ?? '', updatedAt: d.updatedAt ?? '',
+  pickupSlots: d.pickupSlots ?? [], waitlistCount: d.waitlistCount ?? 0, waitlist: [], team: d.team ?? [], createdAt: d.createdAt ?? '', updatedAt: d.updatedAt ?? '',
+});
+
+export const toPro = (id: string, d: DocumentData): ProProfile => undef({
+  id, businessName: d.businessName ?? '', category: d.category ?? 'Event planner', tagline: d.tagline ?? '', bio: d.bio ?? '', area: d.area ?? '',
+  priceFrom: d.priceFrom ?? 0, priceUnit: d.priceUnit ?? 'event', yearsExperience: d.yearsExperience ?? 0, photos: d.photos ?? [], instagram: d.instagram,
+  website: d.website, listed: !!d.listed, rating: d.rating ?? 0, reviewCount: d.reviewCount ?? 0, bookingsDone: d.bookingsDone ?? 0,
+  createdAt: d.createdAt ?? '', updatedAt: d.updatedAt ?? '',
 });
 
 const toTicket = (id: string, d: DocumentData): Ticket => undef({
@@ -40,6 +47,7 @@ const fromProfile = (id: string, d: DocumentData): User => ({
   id, name: d.name || 'Cookout member', email: '', avatarUri: d.avatarUri ?? undefined, bio: d.bio || undefined, role: d.isHost ? 'host' : 'guest',
   interests: [], area: d.area ?? '', notif: { messages: true, eventChanges: true, nearby: true, requests: true }, plan: 'free',
   hostType: d.hostType ?? 'individual', groupName: d.groupName ?? undefined, stripeConnected: false, blocked: [], joinedAt: d.joinedAt ?? '',
+  hostRating: d.hostRating ?? undefined, hostReviewCount: d.hostReviewCount ?? 0,
 });
 
 export const toMe = (id: string, d: DocumentData): User => undef({
@@ -47,6 +55,7 @@ export const toMe = (id: string, d: DocumentData): User => undef({
   area: d.area ?? '', notif: d.notif ?? { messages: true, eventChanges: true, nearby: true, requests: true }, plan: d.plan ?? 'free',
   trialEndsAt: d.trialEndsAt, usedTrial: d.usedTrial, hostType: d.hostType ?? 'individual', groupName: d.groupName,
   stripeConnected: !!d.stripeConnected, blocked: d.blocked ?? [], suspended: d.suspended, following: d.following ?? [], joinedAt: d.joinedAt ?? '',
+  hostRating: d.hostRating, hostReviewCount: d.hostReviewCount, volunteerProfile: d.volunteerProfile,
 });
 
 // ---- merging several listeners into one list ----
@@ -170,6 +179,46 @@ export function startLiveSync(uid: string) {
   });
   rqListen('mine', 'userId');
   rqListen('host', 'hostId');
+
+  // Volunteer applications: mine, and the ones for events I host.
+  const vapps: Bucket<VolunteerApp> = new Map();
+  const vaListen = (key: string, field: 'userId' | 'hostId') => listen(query(collection(db, 'volunteerApps'), where(field, '==', uid), limit(1000)), (docs) => {
+    vapps.set(key, new Map(docs.map((d) => [d.id, undef({ id: d.id, eventId: d.data.eventId, hostId: d.data.hostId, roleId: d.data.roleId, userId: d.data.userId, status: d.data.status, form: d.data.form, createdAt: d.data.createdAt ?? '', decidedAt: d.data.decidedAt }) as VolunteerApp])));
+    const list = merged(vapps);
+    setS({ volunteerApps: list });
+    needProfiles(list.map((a) => a.userId));
+  });
+  vaListen('mine', 'userId');
+  vaListen('host', 'hostId');
+
+  // Professionals: every listed business, plus my own (even unlisted).
+  const pros: Bucket<ProProfile> = new Map();
+  const pushPros = () => { const list = merged(pros); setS({ pros: list }); needProfiles(list.map((p) => p.id)); };
+  listen(query(collection(db, 'pros'), where('listed', '==', true), limit(500)), (docs) => { pros.set('listed', new Map(docs.map((d) => [d.id, toPro(d.id, d.data)]))); pushPros(); });
+  stops.push(onSnapshot(doc(db, 'pros', uid), (s) => { pros.set('me', s.exists() ? new Map([[uid, toPro(uid, s.data())]]) : new Map()); pushPros(); }, () => undefined));
+  listen(query(collection(db, 'proReviews'), orderBy('createdAt', 'desc'), limit(500)), (docs) => {
+    setS({ proReviews: docs.map((d) => undef({ id: d.id, proId: d.data.proId, hostId: d.data.hostId, rating: d.data.rating, text: d.data.text, eventTitle: d.data.eventTitle ?? '', createdAt: d.data.createdAt ?? '' }) as ProReview) });
+    needProfiles(docs.map((d) => d.data.hostId as string));
+  });
+
+  // Bookings: ones I sent as a host and ones I received as a pro.
+  const books: Bucket<Booking> = new Map();
+  const bkListen = (key: string, field: 'hostId' | 'proId') => listen(query(collection(db, 'bookings'), where(field, '==', uid), limit(500)), (docs) => {
+    books.set(key, new Map(docs.map((d) => [d.id, undef({ id: d.id, eventId: d.data.eventId, hostId: d.data.hostId, proId: d.data.proId, note: d.data.note ?? '', budget: d.data.budget, status: d.data.status, createdAt: d.data.createdAt ?? '', decidedAt: d.data.decidedAt, review: d.data.review }) as Booking])));
+    const list = merged(books);
+    setS({ bookings: list });
+    needProfiles(list.flatMap((b) => [b.hostId, b.proId]));
+    // A pro needs the events they're asked to work, even private ones they can't list.
+    const known = new Set(useApp.getState().events.map((e) => e.id));
+    list.filter((b) => !known.has(b.eventId)).slice(0, 30).forEach(async (b) => {
+      try {
+        const e = await getDoc(doc(db, 'events', b.eventId));
+        if (e.exists()) { events.set(`b:${e.id}`, new Map([[e.id, toEvent(e.id, e.data())]])); pushEvents(); }
+      } catch { /* not readable */ }
+    });
+  });
+  bkListen('host', 'hostId');
+  bkListen('pro', 'proId');
 
   // Reviews: approved (public) + my own (any status).
   const reviews: Bucket<Review> = new Map();

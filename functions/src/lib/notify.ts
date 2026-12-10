@@ -1,9 +1,9 @@
 import { db, FieldValue, nowIso } from './core';
 
-export type NotifType = 'message' | 'eventChange' | 'nearby' | 'request' | 'review' | 'system' | 'admin' | 'reminder' | 'order' | 'follow' | 'waitlist';
+export type NotifType = 'message' | 'eventChange' | 'nearby' | 'request' | 'review' | 'system' | 'admin' | 'reminder' | 'order' | 'follow' | 'waitlist' | 'volunteer' | 'booking';
 /** Which user switch (Settings → Notifications) controls each type. Types not listed always deliver. */
 const PREF: Partial<Record<NotifType, 'messages' | 'eventChanges' | 'nearby' | 'requests'>> = {
-  message: 'messages', eventChange: 'eventChanges', reminder: 'eventChanges', waitlist: 'eventChanges', nearby: 'nearby', follow: 'nearby', request: 'requests',
+  message: 'messages', eventChange: 'eventChanges', reminder: 'eventChanges', waitlist: 'eventChanges', nearby: 'nearby', follow: 'nearby', request: 'requests', volunteer: 'requests', booking: 'requests',
 };
 
 /**

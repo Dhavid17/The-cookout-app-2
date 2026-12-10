@@ -112,6 +112,28 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ---------- volunteer applications: id = `${eventId}_${uid}` ----------
+    // The form holds a phone number and an emergency contact, so only the applicant and the host see it.
+    match /volunteerApps/{appId} {
+      allow read: if verified() && (resource.data.userId == request.auth.uid || resource.data.hostId == request.auth.uid || isAdmin());
+      allow write: if false; // applyVolunteer / respondVolunteer / withdrawVolunteer
+    }
+
+    // ---------- professionals (DJs, planners, caterers…) ----------
+    match /pros/{uid} {
+      allow read: if verified() && (resource.data.listed == true || request.auth.uid == uid || isAdmin());
+      allow write: if false; // saveProProfile keeps ratings server-side
+    }
+    match /proReviews/{id} {
+      allow read: if verified();
+      allow write: if false; // reviewBooking
+    }
+    // Bookings: id = `${eventId}_${proId}`. Budget and notes stay between the host and the pro.
+    match /bookings/{id} {
+      allow read: if verified() && (resource.data.hostId == request.auth.uid || resource.data.proId == request.auth.uid || isAdmin());
+      allow write: if false; // requestBooking / respondBooking / cancelBooking / reviewBooking
+    }
+
     // ---------- reviews ----------
     match /reviews/{reviewId} {
       allow read: if verified() && (resource.data.status == 'approved' || resource.data.userId == request.auth.uid || isAdmin());

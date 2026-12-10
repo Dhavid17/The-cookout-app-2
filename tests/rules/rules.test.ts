@@ -48,6 +48,11 @@ beforeEach(async () => {
     await setDoc(doc(db, 'events/live/waitlist/carol'), { uid: 'carol', eventId: 'live', at: 'x' });
     await setDoc(doc(db, 'reviews/rv1'), { userId: 'carol', hostId: 'bob', status: 'pending' });
     await setDoc(doc(db, 'emailCodes/alice'), { hash: 'x', attempts: 0, expiresAt: 0 });
+    await setDoc(doc(db, 'volunteerApps/live_alice'), { eventId: 'live', hostId: 'bob', userId: 'alice', roleId: 'r1', status: 'pending', form: { phone: '555 0100', emergencyPhone: '555 0199' } });
+    await setDoc(doc(db, 'pros/dj'), { businessName: 'DJ Kool', listed: true, rating: 4.8, reviewCount: 3 });
+    await setDoc(doc(db, 'pros/hidden'), { businessName: 'Not ready', listed: false, rating: 0, reviewCount: 0 });
+    await setDoc(doc(db, 'bookings/live_dj'), { eventId: 'live', hostId: 'bob', proId: 'dj', status: 'pending', budget: 400, note: 'Need you 6-10pm' });
+    await setDoc(doc(db, 'proReviews/live_dj'), { proId: 'dj', rating: 5, text: 'Great set' });
   });
 });
 
@@ -141,6 +146,38 @@ describe('tickets, requests, reviews', () => {
   it('pending reviews are hidden from the public', async () => {
     await assertFails(getDoc(doc(as('alice'), 'reviews/rv1')));
     await assertSucceeds(getDoc(doc(as('carol'), 'reviews/rv1')));
+  });
+});
+
+describe('volunteers and professionals', () => {
+  it('a volunteer form (phone, emergency contact) is seen only by the applicant and the host', async () => {
+    await assertSucceeds(getDoc(doc(as('alice'), 'volunteerApps/live_alice')));
+    await assertSucceeds(getDoc(doc(as('bob'), 'volunteerApps/live_alice')));
+    await assertFails(getDoc(doc(as('carol'), 'volunteerApps/live_alice')));
+    await assertFails(getDocs(query(collection(as('carol'), 'volunteerApps'), where('eventId', '==', 'live'))));
+    await assertSucceeds(getDocs(query(collection(as('bob'), 'volunteerApps'), where('hostId', '==', 'bob'))));
+  });
+  it('nobody can approve themselves as a volunteer or apply without the server', async () => {
+    await assertFails(updateDoc(doc(as('alice'), 'volunteerApps/live_alice'), { status: 'approved' }));
+    await assertFails(setDoc(doc(as('carol'), 'volunteerApps/live_carol'), { eventId: 'live', hostId: 'bob', userId: 'carol', status: 'approved' }));
+  });
+  it('listed pros are public; unlisted ones only to their owner', async () => {
+    await assertSucceeds(getDoc(doc(as('alice'), 'pros/dj')));
+    await assertFails(getDoc(doc(as('alice'), 'pros/hidden')));
+    await assertSucceeds(getDoc(doc(as('hidden'), 'pros/hidden')));
+    await assertSucceeds(getDocs(query(collection(as('alice'), 'pros'), where('listed', '==', true))));
+  });
+  it('pros cannot edit their own rating or write profiles directly', async () => {
+    await assertFails(updateDoc(doc(as('dj'), 'pros/dj'), { rating: 5, reviewCount: 999 }));
+    await assertFails(setDoc(doc(as('alice'), 'pros/alice'), { businessName: 'x', listed: true, rating: 5 }));
+    await assertFails(setDoc(doc(as('bob'), 'proReviews/fake'), { proId: 'dj', rating: 1 }));
+  });
+  it('bookings (budget, notes) stay between the host and the pro', async () => {
+    await assertSucceeds(getDoc(doc(as('bob'), 'bookings/live_dj')));
+    await assertSucceeds(getDoc(doc(as('dj'), 'bookings/live_dj')));
+    await assertFails(getDoc(doc(as('alice'), 'bookings/live_dj')));
+    await assertFails(updateDoc(doc(as('dj'), 'bookings/live_dj'), { status: 'accepted' }));
+    await assertSucceeds(getDoc(doc(as('alice'), 'proReviews/live_dj')));
   });
 });
 

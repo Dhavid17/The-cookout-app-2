@@ -13,6 +13,7 @@ import { useTour, useTourTarget } from '@/components/Tour';
 import { isFeatured, isLive, isTruckLaterToday, isTruckOut, useApp, useMe } from '@/store/app';
 import { Body, DuoPhoto, Headline, OnTopCard, POSTER, StreetMap, fitSpan, usePoster, type MapPin } from '@/components/poster';
 import { DEFAULT_CENTER } from '@/data/seed';
+import { hostStats, rankEvents, rankScore } from '@/lib/ranking';
 import { fonts } from '@/theme/tokens';
 import { knownPosition } from '@/services/location';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -61,27 +62,26 @@ export default function Discover() {
 
   const blockedHosts = me.blocked;
   const live = useMemo(() => events.filter((e) => isLive(e) && !blockedHosts.includes(e.hostId)), [events, blockedHosts]);
-  const featured = live.filter(isFeatured);
+  const reviews = useApp((s) => s.reviews);
+  const stats = useMemo(() => hostStats(users, reviews), [users, reviews]);
+  const featured = rankEvents(live.filter(isFeatured), stats);
 
   const list = useMemo(() => {
     const cats = me.interests.flatMap((i) => interestToCategory[i] ?? []);
     return live
       .filter((e) => (!filters.includes('weekend') || isThisWeekend(e.start)) && (!filters.includes('free') || lowestPrice(e) === 0)
         && (!filters.includes('trucks') || e.category === 'Food Truck') && (!filters.includes('fundraisers') || e.category === 'Fundraiser' || e.donations))
-      .sort((a, b) => {
-        const sa = cats.includes(a.category) ? 0 : 1;
-        const sb = cats.includes(b.category) ? 0 : 1;
-        // Within the next 3 days, interest matches rise to the top; otherwise chronological.
-        const near = (e: CookoutEvent) => new Date(e.start).getTime() - Date.now() < 3 * 86400000;
-        if (near(a) && near(b) && sa !== sb) return sa - sb;
-        return new Date(a.start).getTime() - new Date(b.start).getTime();
-      });
-  }, [live, filters, me.interests]);
+      // Advertised events first, then well-reviewed hosts, then sooner; a small lift for the guest's interests.
+      .map((e) => ({ e, k: rankScore(e, stats) + (cats.includes(e.category) ? 1 : 0) }))
+      .sort((a, b) => b.k - a.k || +new Date(a.e.start) - +new Date(b.e.start))
+      .map((x) => x.e);
+  }, [live, filters, me.interests, stats]);
 
   const byDay = useMemo(() => {
     const m = new Map<string, CookoutEvent[]>();
     list.forEach((e) => { const k = dayLabel(e.start); m.set(k, [...(m.get(k) ?? []), e]); });
-    return [...m.entries()];
+    // Days stay in date order; inside a day, the ranking order above.
+    return [...m.entries()].sort((a, b) => Math.min(...a[1].map((e) => +new Date(e.start))) - Math.min(...b[1].map((e) => +new Date(e.start))));
   }, [list]);
 
   const P = usePoster('pink');

@@ -26,6 +26,13 @@ service firebase.storage {
       allow delete: if verified() && request.auth.uid == uid;
     }
 
+    // Portfolio photos on a professional's business page.
+    match /pros/{uid}/{file} {
+      allow read: if verified();
+      allow write: if verified() && request.auth.uid == uid && file.matches('[A-Za-z0-9_-]{1,64}\\.(jpg|jpeg|png|webp|heic)') && isImage();
+      allow delete: if verified() && request.auth.uid == uid;
+    }
+
     function isVideo() {
       return request.resource.contentType.matches('video/(mp4|quicktime|webm)')
         && request.resource.size < 50 * 1024 * 1024;

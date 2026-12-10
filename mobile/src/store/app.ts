@@ -15,8 +15,11 @@ import { LIVE } from '@/services/config';
 import { remote, run } from '@/services/remote';
 import { cancelAllReminders, cancelEventReminders, disablePushForAccount, localAlert, scheduleEventReminders } from '@/services/notifications';
 import type {
-  AppNotification, CookoutEvent, JoinRequest, NotifType, Plan, Report, Review, SupportTicket, Thread, Ticket, TruckLocation, User, VolunteerRole,
+  AppNotification, Booking, CookoutEvent, JoinRequest, NotifType, Plan, ProProfile, ProReview, Report, Review, SupportTicket, Thread, Ticket, TruckLocation, User,
+  VolunteerApp, VolunteerProfile, VolunteerRole,
 } from '@/data/types';
+
+export type ProInput = Omit<ProProfile, 'id' | 'rating' | 'reviewCount' | 'bookingsDone' | 'createdAt' | 'updatedAt'>;
 
 type Result = { ok: true } | { ok: false; error: string };
 type ThemePref = 'system' | 'light' | 'dark';
@@ -43,6 +46,10 @@ type State = {
   notifications: AppNotification[];
   reports: Report[];
   support: SupportTicket[];
+  volunteerApps: VolunteerApp[];
+  pros: ProProfile[];
+  proReviews: ProReview[];
+  bookings: Booking[];
   toast: { text: string; kind: 'ok' | 'error'; at: number } | null;
 };
 
@@ -96,7 +103,16 @@ type Actions = {
   promote: (eventId: string, days: number) => void;
   setTruck: (eventId: string, loc: TruckLocation | null) => void;
   addVolunteerRole: (eventId: string, r: Omit<VolunteerRole, 'id' | 'takenBy'>) => void;
-  toggleVolunteer: (eventId: string, roleId: string) => void;
+  removeVolunteerRole: (eventId: string, roleId: string) => void;
+  applyVolunteer: (eventId: string, roleId: string, form: VolunteerProfile) => Promise<boolean>;
+  respondVolunteer: (appId: string, accept: boolean) => void;
+  withdrawVolunteer: (eventId: string) => void;
+
+  saveProProfile: (p: ProInput) => Promise<boolean>;
+  requestBooking: (eventId: string, proId: string, note: string, budget?: number) => Promise<boolean>;
+  respondBooking: (bookingId: string, accept: boolean) => void;
+  cancelBooking: (bookingId: string) => void;
+  reviewBooking: (bookingId: string, rating: number, text: string) => void;
 
   reviewEvent: (id: string, decision: 'approve' | 'changes' | 'reject', note?: string) => void;
   setSuspended: (userId: string, suspended: boolean) => void;
@@ -108,6 +124,7 @@ type Actions = {
 const emptyData = () => ({
   users: [] as User[], events: [] as CookoutEvent[], tickets: [] as Ticket[], requests: [] as JoinRequest[], reviews: [] as Review[],
   threads: [] as Thread[], notifications: [] as AppNotification[], reports: [] as Report[], support: [] as SupportTicket[],
+  volunteerApps: [] as VolunteerApp[], pros: [] as ProProfile[], proReviews: [] as ProReview[], bookings: [] as Booking[],
 });
 
 /** Live builds start empty and fill from Firestore; demo builds start with the sample neighborhood. */
@@ -121,6 +138,10 @@ const initialData = () => (LIVE ? emptyData() : {
   notifications: seed.seedNotifications,
   reports: seed.seedReports,
   support: [] as SupportTicket[],
+  volunteerApps: seed.seedVolunteerApps,
+  pros: seed.seedPros,
+  proReviews: seed.seedProReviews,
+  bookings: seed.seedBookings,
 });
 
 /** Demo builds: the current email code lives only in memory, never in storage. */
@@ -138,7 +159,7 @@ export const useApp = createWithEqualityFn<State & Actions>()(
       const notify = (userId: string, type: NotifType, title: string, body: string, href?: string) => {
         const u = get().users.find((x) => x.id === userId);
         if (!u) return;
-        const map: Partial<Record<NotifType, keyof User['notif']>> = { message: 'messages', eventChange: 'eventChanges', reminder: 'eventChanges', waitlist: 'eventChanges', nearby: 'nearby', follow: 'nearby', request: 'requests' };
+        const map: Partial<Record<NotifType, keyof User['notif']>> = { message: 'messages', eventChange: 'eventChanges', reminder: 'eventChanges', waitlist: 'eventChanges', nearby: 'nearby', follow: 'nearby', request: 'requests', volunteer: 'requests', booking: 'requests' };
         const key = map[type];
         if (key && !u.notif[key]) return;
         if (LIVE) return; // the server creates notifications and pushes them
@@ -601,18 +622,131 @@ export const useApp = createWithEqualityFn<State & Actions>()(
           patchEvent(eventId, (e) => ({ ...e, volunteerRoles: [...e.volunteerRoles, { ...r, id: uid('v_'), takenBy: [] }] }));
         },
 
-        toggleVolunteer: (eventId, roleId) => {
-          const u = me(); const ev = get().events.find((e) => e.id === eventId); if (!u || !ev) return;
-          const role = ev.volunteerRoles.find((r) => r.id === roleId); if (!role) return;
-          const has = role.takenBy.includes(u.id);
-          if (!has && role.takenBy.length >= role.slots) return;
+        removeVolunteerRole: (eventId, roleId) => {
+          const ev = get().events.find((e) => e.id === eventId); if (!ev) return;
+          const role = ev.volunteerRoles.find((r) => r.id === roleId);
+          patchEvent(eventId, (e) => ({ ...e, volunteerRoles: e.volunteerRoles.filter((r) => r.id !== roleId) }));
+          if (LIVE) { void run(remote.removeVolunteerRole(eventId, roleId), 'Shift removed.'); return; }
+          const hit = get().volunteerApps.filter((a) => a.eventId === eventId && a.roleId === roleId && (a.status === 'pending' || a.status === 'approved'));
+          set((s) => ({ volunteerApps: s.volunteerApps.map((a) => (hit.includes(a) ? { ...a, status: 'declined', decidedAt: nowIso() } : a)) }));
+          hit.forEach((a) => notify(a.userId, 'volunteer', 'Volunteer shift removed', `The host took down ${role?.title ?? 'a shift'} at ${ev.title}. Thanks for offering to help.`, `/event/${eventId}`));
+        },
+
+        applyVolunteer: async (eventId, roleId, form) => {
+          const u = me(); const ev = get().events.find((e) => e.id === eventId); if (!u || !ev) return false;
+          const role = ev.volunteerRoles.find((r) => r.id === roleId);
+          if (!role) { get().showToast('That shift is no longer open.', 'error'); return false; }
+          if (role.takenBy.length >= role.slots) { get().showToast('That shift is full.', 'error'); return false; }
+          const id = `${eventId}_${u.id}`;
+          const prev = get().volunteerApps.find((a) => a.id === id);
+          if (prev?.status === 'approved') { get().showToast('You’re already on the team. Withdraw first to switch shifts.', 'error'); return false; }
+          if (prev?.status === 'declined' && prev.roleId === roleId) { get().showToast('The host already answered your request for this shift.', 'error'); return false; }
           if (LIVE) {
-            patchEvent(eventId, (e) => ({ ...e, volunteerRoles: e.volunteerRoles.map((r) => (r.id === roleId ? { ...r, takenBy: has ? r.takenBy.filter((x) => x !== u.id) : [...r.takenBy, u.id] } : r)) }));
-            void run(remote.toggleVolunteer(eventId, roleId));
-            return;
+            const ok = await run(() => remote.applyVolunteer(eventId, roleId, form), 'Request sent to the host.');
+            return ok !== undefined;
           }
-          patchEvent(eventId, (e) => ({ ...e, volunteerRoles: e.volunteerRoles.map((r) => (r.id === roleId ? { ...r, takenBy: has ? r.takenBy.filter((x) => x !== u.id) : [...r.takenBy, u.id] } : r)) }));
-          if (!has) notify(ev.hostId, 'request', 'New volunteer', `${u.name} offered to help with ${role.title}.`, `/hosting/manage/${ev.id}`);
+          const app: VolunteerApp = { id, eventId, hostId: ev.hostId, roleId, userId: u.id, status: 'pending', form, createdAt: prev?.createdAt ?? nowIso() };
+          set((s) => ({
+            volunteerApps: [app, ...s.volunteerApps.filter((a) => a.id !== id)],
+            users: s.users.map((x) => (x.id === u.id ? { ...x, volunteerProfile: form } : x)),
+          }));
+          notify(ev.hostId, 'volunteer', 'New volunteer request', `${form.name} wants to help with ${role.title} at ${ev.title}.`, `/hosting/manage/${ev.id}?tab=volunteers`);
+          get().showToast('Request sent to the host.');
+          return true;
+        },
+
+        respondVolunteer: (appId, accept) => {
+          const a = get().volunteerApps.find((x) => x.id === appId); if (!a) return;
+          const ev = get().events.find((e) => e.id === a.eventId); if (!ev) return;
+          const role = ev.volunteerRoles.find((r) => r.id === a.roleId);
+          if (accept && role && !role.takenBy.includes(a.userId) && role.takenBy.length >= role.slots) { get().showToast('That shift is full. Add spots or decline.', 'error'); return; }
+          const roles = ev.volunteerRoles.map((r) => (r.id !== a.roleId ? r : { ...r, takenBy: accept ? [...new Set([...r.takenBy, a.userId])] : r.takenBy.filter((x) => x !== a.userId) }));
+          patchEvent(ev.id, (e) => ({ ...e, volunteerRoles: roles }));
+          set((s) => ({ volunteerApps: s.volunteerApps.map((x) => (x.id === appId ? { ...x, status: accept ? 'approved' : 'declined', decidedAt: nowIso() } : x)) }));
+          if (LIVE) { void run(remote.respondVolunteer(appId, accept)); return; }
+          if (accept) notify(a.userId, 'volunteer', 'You’re on the team 🙌', `${ev.title}: you’re confirmed for ${role?.title ?? 'your shift'}. The host may message you with details.`, `/event/${ev.id}`);
+          else notify(a.userId, 'volunteer', a.status === 'approved' ? 'Volunteer shift changed' : 'Volunteer request', `${ev.title}: the host ${a.status === 'approved' ? 'took you off' : 'couldn’t fit you on'} ${role?.title ?? 'the shift'}. Thanks for offering.`, `/event/${ev.id}`);
+        },
+
+        withdrawVolunteer: (eventId) => {
+          const u = me(); if (!u) return;
+          const a = get().volunteerApps.find((x) => x.id === `${eventId}_${u.id}`); if (!a) return;
+          const ev = get().events.find((e) => e.id === eventId);
+          patchEvent(eventId, (e) => ({ ...e, volunteerRoles: e.volunteerRoles.map((r) => ({ ...r, takenBy: r.takenBy.filter((x) => x !== u.id) })) }));
+          set((s) => ({ volunteerApps: s.volunteerApps.map((x) => (x.id === a.id ? { ...x, status: 'withdrawn', decidedAt: nowIso() } : x)) }));
+          if (LIVE) { void run(remote.withdrawVolunteer(eventId)); return; }
+          if (a.status === 'approved' && ev) notify(ev.hostId, 'volunteer', 'A volunteer dropped out', `${a.form.name} can no longer help at ${ev.title}.`, `/hosting/manage/${ev.id}?tab=volunteers`);
+        },
+
+        saveProProfile: async (p) => {
+          const u = me(); if (!u) return false;
+          if (LIVE) {
+            const photos = await run(() => remote.saveProProfile(p), p.listed ? 'Your business page is live.' : 'Saved. Your page is hidden until you list it.');
+            if (!photos) return false;
+            set((s) => {
+              const prev = s.pros.find((x) => x.id === u.id);
+              const next: ProProfile = { rating: 0, reviewCount: 0, bookingsDone: 0, createdAt: nowIso(), ...prev, ...p, photos, id: u.id, updatedAt: nowIso() };
+              return { pros: [next, ...s.pros.filter((x) => x.id !== u.id)] };
+            });
+            return true;
+          }
+          set((s) => {
+            const prev = s.pros.find((x) => x.id === u.id);
+            const next: ProProfile = { rating: 0, reviewCount: 0, bookingsDone: 0, createdAt: nowIso(), ...prev, ...p, instagram: p.instagram?.replace(/^@/, '') || undefined, website: p.website || undefined, id: u.id, updatedAt: nowIso() };
+            return { pros: [next, ...s.pros.filter((x) => x.id !== u.id)] };
+          });
+          get().showToast(p.listed ? 'Your business page is live.' : 'Saved. Your page is hidden until you list it.');
+          return true;
+        },
+
+        requestBooking: async (eventId, proId, note, budget) => {
+          const u = me(); const ev = get().events.find((e) => e.id === eventId); const pro = get().pros.find((x) => x.id === proId);
+          if (!u || !ev || !pro) return false;
+          const id = `${eventId}_${proId}`;
+          const prev = get().bookings.find((b) => b.id === id);
+          if (prev && (prev.status === 'pending' || prev.status === 'accepted')) { get().showToast(prev.status === 'pending' ? 'You already asked them for this event.' : 'They’re already booked for this event.', 'error'); return false; }
+          if (LIVE) return (await run(() => remote.requestBooking(eventId, proId, note, budget), `Request sent to ${pro.businessName}.`)) !== undefined;
+          const b: Booking = { id, eventId, hostId: u.id, proId, note, budget, status: 'pending', createdAt: nowIso() };
+          set((s) => ({ bookings: [b, ...s.bookings.filter((x) => x.id !== id)] }));
+          notify(proId, 'booking', 'New booking request', `${u.name} wants to book you for ${ev.title}.`, '/pros/bookings');
+          get().showToast(`Request sent to ${pro.businessName}.`);
+          return true;
+        },
+
+        respondBooking: (bookingId, accept) => {
+          const b = get().bookings.find((x) => x.id === bookingId); if (!b || b.status !== 'pending') return;
+          const ev = get().events.find((e) => e.id === b.eventId); const pro = get().pros.find((p) => p.id === b.proId);
+          set((s) => ({ bookings: s.bookings.map((x) => (x.id === bookingId ? { ...x, status: accept ? 'accepted' : 'declined', decidedAt: nowIso() } : x)) }));
+          if (accept && pro) patchEvent(b.eventId, (e) => ({ ...e, team: [...(e.team ?? []).filter((m) => m.proId !== pro.id), { proId: pro.id, businessName: pro.businessName, category: pro.category }] }));
+          if (LIVE) { void run(remote.respondBooking(bookingId, accept), accept ? 'Booked! Say hi to the host.' : undefined); return; }
+          if (accept) {
+            const tid = get().openThread(b.hostId);
+            notify(b.hostId, 'booking', `${pro?.businessName ?? 'The pro'} said yes 🎉`, `They’re booked for ${ev?.title ?? 'your event'}. Message them to plan the details.`, `/chat/${tid}`);
+          } else notify(b.hostId, 'booking', 'Booking declined', `${pro?.businessName ?? 'The pro'} can’t make ${ev?.title ?? 'your event'}. Try another pro.`, '/pros');
+        },
+
+        cancelBooking: (bookingId) => {
+          const b = get().bookings.find((x) => x.id === bookingId); const u = me(); if (!b || !u) return;
+          if (b.status !== 'pending' && b.status !== 'accepted') return;
+          set((s) => ({ bookings: s.bookings.map((x) => (x.id === bookingId ? { ...x, status: 'cancelled', decidedAt: nowIso() } : x)) }));
+          if (b.status === 'accepted') patchEvent(b.eventId, (e) => ({ ...e, team: (e.team ?? []).filter((m) => m.proId !== b.proId) }));
+          if (LIVE) { void run(remote.cancelBooking(bookingId), 'Booking cancelled.'); return; }
+          const byHost = b.hostId === u.id;
+          const ev = get().events.find((e) => e.id === b.eventId);
+          notify(byHost ? b.proId : b.hostId, 'booking', 'Booking cancelled', `${byHost ? 'The host' : 'The pro'} cancelled the booking for ${ev?.title ?? 'the event'}.`, byHost ? '/pros/bookings' : '/pros');
+        },
+
+        reviewBooking: (bookingId, rating, text) => {
+          const b = get().bookings.find((x) => x.id === bookingId); if (!b || b.review) return;
+          const review = { rating, text, at: nowIso() };
+          set((s) => ({ bookings: s.bookings.map((x) => (x.id === bookingId ? { ...x, review } : x)) }));
+          if (LIVE) { void run(remote.reviewBooking(bookingId, rating, text), 'Thanks for the review.'); return; }
+          const ev = get().events.find((e) => e.id === b.eventId);
+          set((s) => ({
+            proReviews: [{ id: bookingId, proId: b.proId, hostId: b.hostId, rating, text, eventTitle: ev?.title ?? '', createdAt: nowIso() }, ...s.proReviews],
+            pros: s.pros.map((p) => (p.id !== b.proId ? p : { ...p, rating: Math.round(((p.rating * p.reviewCount + rating) / (p.reviewCount + 1)) * 100) / 100, reviewCount: p.reviewCount + 1, bookingsDone: p.bookingsDone + 1 })),
+          }));
+          get().showToast('Thanks for the review.');
         },
 
         reviewEvent: (id, decision, note) => {
@@ -652,13 +786,14 @@ export const useApp = createWithEqualityFn<State & Actions>()(
     {
       name: 'cookout-app-v2',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 3,
+      version: 4,
       // Live builds keep only preferences on the device; everything else comes fresh from the server
       // (so messages, tickets and other people's names are never left in plain on-device storage).
       partialize: (s) => (LIVE
         ? { meId: s.meId, seenIntro: s.seenIntro, profileDone: s.profileDone, tourDone: s.tourDone, hostOnboarded: s.hostOnboarded, themePref: s.themePref }
         : { ...s, toast: null }) as State & Actions,
-      // v3 added follows, pickup slots, diet tags and waitlists: refresh the on-device demo data, keep the session.
+      // v3 added follows, pickup slots, diet tags and waitlists; v4 volunteers' forms, pros and bookings:
+      // refresh the on-device demo data, keep the session.
       migrate: (persisted) => ({ ...(persisted as State), ...initialData() }) as State & Actions,
     },
   ),
@@ -685,7 +820,7 @@ export const isTruckLaterToday = (e: CookoutEvent, now = new Date()) => {
 };
 
 export const PLAN_FEATURES: Record<Plan, { label: string; perks: string[] }> = {
-  free: { label: 'Free', perks: ['Up to 5 events', 'Free RSVPs', 'Messages with guests'] },
+  free: { label: 'Free', perks: ['3 events', 'Free RSVPs', 'Messages with guests'] },
   silver: { label: 'Silver', perks: ['Everything in Free', 'Unlimited events', 'Live RSVP tracking'] },
   gold: { label: 'Gold', perks: ['Everything in Silver', 'Sell plates & tickets', 'Take donations', 'Payouts to your bank'] },
   platinum: { label: 'Platinum', perks: ['Everything in Gold', 'Volunteer roles & shifts', 'Guest lists & check-in'] },

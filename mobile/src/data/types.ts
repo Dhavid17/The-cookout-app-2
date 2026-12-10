@@ -33,8 +33,92 @@ export type User = {
   suspended?: boolean;
   /** Host ids this user follows — they hear first when those hosts post a new flyer. */
   following?: string[];
+  /** Host reputation kept by the server from approved guest reviews (live builds). Demo builds work it out from reviews. */
+  hostRating?: number;
+  hostReviewCount?: number;
+  /** Answers from the last volunteer form, so the next one is filled in already. Private to the user. */
+  volunteerProfile?: VolunteerProfile;
   joinedAt: string;
 };
+
+// ---------- volunteers ----------
+export const VOLUNTEER_SKILLS = ['Cooking & food prep', 'Serving', 'Setup & teardown', 'Cleanup', 'Greeting & check-in', 'Kids area', 'Parking & traffic', 'First aid', 'Education', 'Awareness', 'Photos & social media', 'Sound & music'] as const;
+export const VOLUNTEER_AREAS = ['Food', 'Hospitality', 'Logistics', 'Kids & family', 'Health & safety', 'Media'] as const;
+/** The Volunteers Form (from the Figma design). Street address and zip are left out on purpose: hosts don't need them. */
+export type VolunteerProfile = {
+  name: string;
+  email: string;
+  phone: string;
+  city: string;
+  state?: string;
+  gender?: 'female' | 'male' | 'other' | 'prefer-not';
+  emergencyName: string;
+  emergencyRelation: string;
+  emergencyPhone: string;
+  volunteeredBefore: boolean;
+  experienceNote?: string;
+  areas: string[];
+  level: 'beginner' | 'experienced';
+  preferredRole: 'volunteer' | 'lead';
+  skills: string[];
+};
+export type VolunteerAppStatus = 'pending' | 'approved' | 'declined' | 'withdrawn';
+/** One person's application to help at one event (id = `${eventId}_${userId}`). */
+export type VolunteerApp = {
+  id: string;
+  eventId: string;
+  hostId: string;
+  roleId: string;
+  userId: string;
+  status: VolunteerAppStatus;
+  form: VolunteerProfile;
+  createdAt: string;
+  decidedAt?: string;
+};
+
+// ---------- professionals (DJs, planners, caterers…) ----------
+export const PRO_CATEGORIES = ['DJ', 'Event planner', 'Caterer', 'Photographer', 'Videographer', 'MC / Host', 'Live band', 'Decor & rentals', 'Bartender', 'Security', 'Makeup artist', 'Sound & lighting'] as const;
+export type ProCategory = (typeof PRO_CATEGORIES)[number];
+export type ProProfile = {
+  /** Same id as the user who owns it. */
+  id: string;
+  businessName: string;
+  category: ProCategory;
+  tagline: string;
+  bio: string;
+  area: string;
+  priceFrom: number;
+  priceUnit: 'event' | 'hour';
+  yearsExperience: number;
+  photos: string[];
+  instagram?: string;
+  website?: string;
+  listed: boolean;
+  /** Server-managed from host reviews after completed bookings. */
+  rating: number;
+  reviewCount: number;
+  bookingsDone: number;
+  createdAt: string;
+  updatedAt: string;
+};
+export type BookingStatus = 'pending' | 'accepted' | 'declined' | 'cancelled';
+/** A host asking a pro to work an event (id = `${eventId}_${proId}`). */
+export type Booking = {
+  id: string;
+  eventId: string;
+  hostId: string;
+  proId: string;
+  note: string;
+  budget?: number;
+  status: BookingStatus;
+  createdAt: string;
+  decidedAt?: string;
+  /** The host's review of the pro after the event. */
+  review?: { rating: number; text: string; at: string };
+};
+export type ProReview = { id: string; proId: string; hostId: string; rating: number; text: string; eventTitle: string; createdAt: string };
+/** Pros who accepted a booking, shown on the event page ("On the decks: DJ Kool"). Kept by the server. */
+export type TeamMember = { proId: string; businessName: string; category: ProCategory };
 
 export type Venue = { name: string; address: string; lat: number; lng: number };
 
@@ -92,6 +176,8 @@ export type CookoutEvent = {
   featuredFrom?: string;
   truck?: TruckLocation;
   volunteerRoles: VolunteerRole[];
+  /** Booked professionals working this event. */
+  team?: TeamMember[];
   rsvps: string[];
   /** Optional pickup windows (plate sales). Empty = no slots, pick up any time. */
   pickupSlots?: PickupSlot[];
@@ -129,7 +215,7 @@ export type Review = { id: string; eventId: string; hostId: string; userId: stri
 export type Message = { id: string; from: string; text: string; at: string };
 export type Thread = { id: string; members: [string, string]; messages: Message[]; readBy: Record<string, string> };
 
-export type NotifType = 'message' | 'eventChange' | 'nearby' | 'request' | 'review' | 'system' | 'admin' | 'reminder' | 'order' | 'follow' | 'waitlist';
+export type NotifType = 'message' | 'eventChange' | 'nearby' | 'request' | 'review' | 'system' | 'admin' | 'reminder' | 'order' | 'follow' | 'waitlist' | 'booking' | 'volunteer';
 export type AppNotification = { id: string; userId: string; type: NotifType; title: string; body: string; at: string; read: boolean; href?: string };
 
 export type Report = {

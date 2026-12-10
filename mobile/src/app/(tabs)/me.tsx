@@ -10,6 +10,9 @@ export default function Me() {
   const me = useMe()!;
   const { c, isDark } = useTheme();
   const themePref = useApp((s) => s.themePref);
+  const myShifts = useApp((s) => s.volunteerApps.filter((a) => a.userId === s.meId && (a.status === 'pending' || a.status === 'approved')).length);
+  const myPro = useApp((s) => s.pros.find((p) => p.id === s.meId));
+  const bookingsWaiting = useApp((s) => s.bookings.filter((b) => b.proId === s.meId && b.status === 'pending').length);
   const tickets = useApp((s) => s.tickets.filter((t) => t.userId === s.meId).length);
   const saved = useApp((s) => (s.saved[s.meId ?? ''] ?? []).length);
   const hostOnboarded = useApp((s) => !!s.hostOnboarded[me.id]);
@@ -58,6 +61,16 @@ export default function Me() {
           </View>
           <Divider />
           <ListRow icon="bus-outline" title="Trucks near you" sub="Food trucks serving right now" onPress={() => router.push('/trucks')} />
+          <Divider />
+          <ListRow icon="hand-right-outline" title="My volunteering" sub={myShifts ? `${myShifts} shift${myShifts === 1 ? '' : 's'}` : 'Shifts you offered to help with'} onPress={() => router.push('/volunteering')} />
+        </Card>
+
+        <Card style={{ paddingVertical: 4 }}>
+          <ListRow icon="briefcase-outline" title={myPro ? 'My business page' : 'Offer your services'} sub={myPro ? `${myPro.category} · ${myPro.listed ? 'listed' : 'hidden'}` : 'DJ, planner, caterer, photographer… get booked by hosts'} onPress={() => router.push(myPro ? `/pros/${me.id}` : '/pros/edit')} />
+          <Divider />
+          <ListRow icon="calendar-number-outline" title="Bookings" sub={bookingsWaiting ? `${bookingsWaiting} request${bookingsWaiting === 1 ? '' : 's'} waiting` : 'Requests for you and pros you booked'} onPress={() => router.push('/pros/bookings')} />
+          <Divider />
+          <ListRow icon="people-outline" title="Find a pro" sub="DJs, planners, caterers & more for your event" onPress={() => router.push('/pros')} />
         </Card>
 
         <Card tone={isHost ? 'surface' : 'ink'} style={{ paddingVertical: isHost ? 4 : 18, gap: 10 }}>

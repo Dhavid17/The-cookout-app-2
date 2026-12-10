@@ -1,5 +1,6 @@
 import * as functionsV1 from 'firebase-functions/v1';
 import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { AggregateField } from 'firebase-admin/firestore';
 import { auth, db, nowIso } from '../lib/core';
 import { EXPO_ACCESS_TOKEN, pushToUser } from '../lib/push';
 
@@ -24,7 +25,25 @@ export const onUserWritten = onDocumentWritten('users/{uid}', async (event) => {
   await ref.set({
     name: after.name ?? '', avatarUri: after.avatarUri ?? null, bio: after.bio ?? '', area: after.area ?? '',
     groupName: after.groupName ?? null, hostType: after.hostType ?? 'individual', isHost: after.role === 'host', joinedAt: after.joinedAt ?? null,
+    hostRating: after.hostRating ?? null, hostReviewCount: after.hostReviewCount ?? 0,
   });
+});
+
+/**
+ * Keep each host's review average on their profile. Discover ranks events by it, so well-reviewed hosts show
+ * first. Only approved reviews count; recomputed from scratch so a deleted or rejected review is taken out too.
+ */
+export const onReviewWritten = onDocumentWritten('reviews/{id}', async (event) => {
+  const before = event.data?.before.data();
+  const after = event.data?.after.data();
+  const hostId = (after?.hostId ?? before?.hostId) as string | undefined;
+  if (!hostId) return;
+  if (before?.status === after?.status && before?.rating === after?.rating) return;
+  const agg = await db.collection('reviews').where('hostId', '==', hostId).where('status', '==', 'approved')
+    .aggregate({ n: AggregateField.count(), avg: AggregateField.average('rating') }).get();
+  const n = agg.data().n;
+  const avg = agg.data().avg;
+  await db.doc(`users/${hostId}`).set({ hostRating: n ? Math.round((avg ?? 0) * 100) / 100 : null, hostReviewCount: n }, { merge: true });
 });
 
 /** Every in-app notification becomes a phone push (switches already checked when it was created). */

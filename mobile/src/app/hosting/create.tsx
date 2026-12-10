@@ -10,6 +10,7 @@ import { Button, Card, Chip, Field, IconBtn, Pill, Row, Screen, ToggleRow, Txt, 
 import { Flyer } from '@/components/Flyer';
 import { MapBlock } from '@/components/MapBlock';
 import { useApp, useMe, planAllows } from '@/store/app';
+import { FREE_EVENT_LIMIT, freeEventsUsed, needsUpgradeForNewEvent } from '@/lib/limits';
 import { useTheme } from '@/theme/ThemeProvider';
 import { flyerPalettes, fonts, palette, type FlyerMotif } from '@/theme/tokens';
 import { CATEGORIES, DIET_LABEL, DIET_TAGS, type Category, type CookoutEvent, type PickupSlot, type SaleItem } from '@/data/types';
@@ -38,7 +39,7 @@ export default function CreateEvent() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const existing = useApp((s) => s.events.find((e) => e.id === id));
   const me = useMe()!;
-  const myActive = useApp((s) => s.events.filter((e) => e.hostId === s.meId && e.status !== 'cancelled' && e.status !== 'rejected').length);
+  const used = useApp((st) => freeEventsUsed(st.events, me.id));
   const { c } = useTheme();
   const { width } = useWindowDimensions();
   const [step, setStep] = useState(0);
@@ -83,7 +84,7 @@ export default function CreateEvent() {
     waitlist: existing?.waitlist,
   }), [existing, me.id, title, tagline, category, description, start, end, venueName, address, pin, capacity, isFree, items, isPrivate, donations, canSell, pal, motif, coverUri, videoUri, useSlots, slotEvery, slotCap]);
 
-  const blockedByLimit = !existing && me.plan === 'free' && myActive >= 5;
+  const blockedByLimit = !existing && needsUpgradeForNewEvent(me.plan, used);
 
   const validate = (s: number) => {
     const e: Record<string, string> = {};
@@ -136,9 +137,9 @@ export default function CreateEvent() {
         <Row style={{ paddingVertical: 8 }}><IconBtn name="close" label="Close" onPress={() => router.back()} /></Row>
         <View style={{ flex: 1, justifyContent: 'center', gap: 14 }}>
           <Ionicons name="lock-closed" size={44} color={c.accent} />
-          <Txt v="display">You’ve hit 5 events on Free.</Txt>
-          <Txt muted>Upgrade to Silver or higher for unlimited events and live RSVP tracking.</Txt>
-          <Button title="See plans" onPress={() => router.replace('/hosting/plans')} />
+          <Txt v="display">You’ve used your {FREE_EVENT_LIMIT} free events.</Txt>
+          <Txt muted>The Free plan includes {FREE_EVENT_LIMIT} events. Upgrade to Silver or higher to create your next one, with unlimited events and live RSVP tracking.</Txt>
+          <Button title="Upgrade to keep hosting" onPress={() => router.replace('/hosting/plans')} />
         </View>
       </Screen>
     );

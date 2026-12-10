@@ -6,13 +6,13 @@
 import { getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage';
 import { fb } from './firebase';
 
-export type Folder = 'avatars' | 'covers' | 'videos';
+export type Folder = 'avatars' | 'covers' | 'videos' | 'pros';
 
 export const isRemote = (uri: string) => /^https:\/\/firebasestorage\.googleapis\.com\//.test(uri);
 
 const IMAGE: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic' };
 const VIDEO: Record<string, string> = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
-const MAX = { avatars: 5, covers: 5, videos: 50 } as const;
+const MAX = { avatars: 5, covers: 5, videos: 50, pros: 5 } as const;
 
 function guessType(uri: string, blobType: string, folder: Folder) {
   const allowed = folder === 'videos' ? VIDEO : IMAGE;

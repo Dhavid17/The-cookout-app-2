@@ -166,11 +166,11 @@ test('host: Pin it on top, pay once, event goes on top through the event', async
   const app = await renderRouter('./src/app', { initialUrl: '/' });
   await tick(2000);
   await go('/hosting/manage/e_supper');
-  expect(screen.getByText('Put your flyer on top of Discover')).toBeTruthy();
-  await tap('Pick days');
+  expect(screen.getByText('Advertise this event')).toBeTruthy();
+  await tap('Advertise');
   expect(app.getPathname()).toBe('/hosting/promote/e_supper');
-  expect(screen.getByText('Pin it on top')).toBeTruthy();
-  expect(screen.getByText('First thing on Discover')).toBeTruthy();
+  expect(screen.getByText('Advertise it')).toBeTruthy();
+  expect(screen.getByText('Shown first on Discover and in search')).toBeTruthy();
   expect(screen.getByText(/No renewal/)).toBeTruthy();
   const pay = screen.getAllByText(/^Pay \$/)[0];
   await act(async () => { fireEvent.press(pay); });

@@ -3,7 +3,10 @@ export type Feature = 'unlimited' | 'liveRsvp' | 'sales' | 'donations' | 'volunt
 const RANK: Record<Plan, number> = { free: 0, silver: 1, gold: 2, platinum: 3 };
 const NEED: Record<Feature, number> = { unlimited: 1, liveRsvp: 1, sales: 2, donations: 2, volunteers: 3, guestList: 3 };
 export const planAllows = (plan: Plan | undefined, f: Feature) => RANK[plan ?? 'free'] >= NEED[f];
-export const FREE_EVENT_LIMIT = 5;
+/** Events a Free host can create in total; the next one needs Silver or higher. Matches mobile/src/lib/limits.ts. */
+export const FREE_EVENT_LIMIT = 3;
+/** Statuses that count toward the Free limit: every event the host made except ones the team rejected. */
+export const LIMIT_STATUSES = ['draft', 'pending', 'changes', 'approved', 'cancelled'] as const;
 export const BOOSTS: Record<number, number> = { 3: 999, 7: 1999, 14: 3499 }; // days -> cents
 
 /** Server-side price calculation. Never trust amounts from the client. */

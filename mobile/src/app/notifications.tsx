@@ -10,7 +10,7 @@ import { relTime } from '@/lib/format';
 import type { NotifType } from '@/data/types';
 
 const ICON: Record<NotifType, keyof typeof Ionicons.glyphMap> = {
-  message: 'chatbubble', eventChange: 'time', reminder: 'alarm', order: 'receipt', nearby: 'location', request: 'hand-left', review: 'star', system: 'flame', admin: 'shield-checkmark', follow: 'heart', waitlist: 'notifications',
+  message: 'chatbubble', eventChange: 'time', reminder: 'alarm', order: 'receipt', nearby: 'location', request: 'hand-left', review: 'star', system: 'flame', admin: 'shield-checkmark', follow: 'heart', waitlist: 'notifications', volunteer: 'hand-right', booking: 'briefcase',
 };
 
 export default function Notifications() {

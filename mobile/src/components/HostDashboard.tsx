@@ -12,6 +12,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { palette } from '@/theme/tokens';
 import { clock, dayLabel, revenue, sold } from '@/lib/format';
 import type { CookoutEvent, EventStatus } from '@/data/types';
+import { FREE_EVENT_LIMIT, freeEventsUsed } from '@/lib/limits';
 
 const STATUS: Record<EventStatus, { label: string; tone: 'ink' | 'accent' | 'gold' | 'green' | 'soft' }> = {
   draft: { label: 'Draft', tone: 'soft' }, pending: { label: 'In review', tone: 'gold' }, changes: { label: 'Needs changes', tone: 'accent' },
@@ -23,6 +24,7 @@ export function HostDashboard({ showBack }: { showBack?: boolean }) {
   const me = useMe()!;
   const { c } = useTheme();
   const events = useApp((s) => s.events.filter((e) => e.hostId === s.meId));
+  const used = freeEventsUsed(events, me.id);
   const requests = useApp((s) => s.requests.filter((r) => r.status === 'pending' && events.some((e) => e.id === r.eventId)));
   const onboarded = useApp((s) => !!s.hostOnboarded[me.id]);
   const { startTour } = useTour();
@@ -67,11 +69,24 @@ export function HostDashboard({ showBack }: { showBack?: boolean }) {
         <View style={{ flex: 1 }}>
           <Txt v="h3" color={c.bg}>{PLAN_FEATURES[me.plan].label} plan{me.trialEndsAt ? ' · free month' : ''}</Txt>
           <Txt v="small" color={c.bg} style={{ opacity: 0.75 }}>
-            {me.trialEndsAt ? `Ends ${dayLabel(me.trialEndsAt)} — then back to Free` : me.plan === 'free' ? `${events.length}/5 events used · upgrade to sell plates` : PLAN_FEATURES[me.plan].perks.slice(-1)[0]}
+            {me.trialEndsAt ? `Ends ${dayLabel(me.trialEndsAt)} — then back to Free` : me.plan === 'free' ? `${Math.min(used, FREE_EVENT_LIMIT)} of ${FREE_EVENT_LIMIT} free events used · upgrade for more` : PLAN_FEATURES[me.plan].perks.slice(-1)[0]}
           </Txt>
         </View>
         <Ionicons name="chevron-forward" size={18} color={c.bg} />
       </PressableScale>
+
+      <Row gap={10}>
+        <PressableScale onPress={() => router.push('/pros')} scaleTo={0.97} accessibilityRole="button" style={{ flex: 1, backgroundColor: c.surfaceAlt, borderRadius: 20, padding: 14, gap: 6 }}>
+          <Ionicons name="people" size={22} color={c.accent} />
+          <Txt v="bodyStrong">Find a pro</Txt>
+          <Txt v="small" muted numberOfLines={2}>DJs, planners, caterers, photographers</Txt>
+        </PressableScale>
+        <PressableScale onPress={() => { const next = upcoming.find((e) => e.status === 'approved'); router.push(next ? `/hosting/promote/${next.id}` : '/hosting/create'); }} scaleTo={0.97} accessibilityRole="button" style={{ flex: 1, backgroundColor: c.surfaceAlt, borderRadius: 20, padding: 14, gap: 6 }}>
+          <Ionicons name="megaphone" size={22} color={c.accent} />
+          <Txt v="bodyStrong">Advertise</Txt>
+          <Txt v="small" muted numberOfLines={2}>Show your next event first on Discover</Txt>
+        </PressableScale>
+      </Row>
 
       <View ref={statsRef} collapsable={false} style={{ flexDirection: 'row', gap: 10 }}>
         <Stat tone="accent" label="Sales" value={`$${Math.round(sales).toLocaleString()}`} sub="All time" />
