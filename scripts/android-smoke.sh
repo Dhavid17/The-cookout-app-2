@@ -22,10 +22,52 @@ shot() {
   STEP=$((STEP + 1))
   adb exec-out screencap -p > "out/steps/$(printf %02d $STEP)-$(echo "$1" | tr -c 'A-Za-z0-9' '_').png" 2>/dev/null || true
 }
-check() { sleep "${2:-5}"; shot "$1"; if crashed; then report "$1"; fi; echo "ok: $1"; }
+# A screen that comes up empty (white, nothing on it) fails too: the app can be "running" yet show nothing.
+# A blank 1080×2400 screenshot compresses to well under 45 KB; any real screen (text, photos, map) is several times bigger.
+blank() {
+  local i f=out/blank-probe.png size
+  for i in 1 2 3; do
+    adb exec-out screencap -p > "$f" 2>/dev/null || return 1
+    size=$(stat -c %s "$f" 2>/dev/null || echo 999999)
+    [ "$size" -gt 45000 ] && return 1
+    sleep 3
+  done
+  echo "screen image only $size bytes"
+  return 0
+}
+report_blank() {
+  adb logcat -d > out/logcat.txt
+  echo "::error::Blank screen (nothing drawn) on: $1"
+  echo "----- app log -----"; grep -E "ReactNativeJS|ReactNative|Hermes|Exception|Error" out/logcat.txt | tail -80
+  exit 1
+}
+check() { sleep "${2:-5}"; shot "$1"; if crashed; then report "$1"; fi; if blank; then shot "$1-blank"; report_blank "$1"; fi; echo "ok: $1"; }
 open_link() { adb shell am start -W -a android.intent.action.VIEW -d "thecookout://$1" "$PKG" >/dev/null 2>&1; check "$1" "${2:-5}"; }
 
 adb logcat -c
+
+# 1) Update check: install the build people have now, use it, then install this one over it (keeps the app's data),
+#    the way a phone gets an update. The new build must open to a real screen, not a blank one.
+PREV=$(ls prev/*.apk 2>/dev/null | head -1 || true)
+if [ -n "$PREV" ]; then
+  adb install -g "$PREV" >/dev/null 2>&1 && {
+    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 10
+    adb shell am start -W -a android.intent.action.VIEW -d "thecookout://demo-login?as=guest" "$PKG" >/dev/null 2>&1; sleep 10
+    adb shell am force-stop "$PKG"
+    if adb install -r -g "$APK"; then
+      adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null
+      check "after-update launch" 12
+      adb shell am force-stop "$PKG"
+      adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null
+      check "after-update second launch" 10
+    else
+      echo "::warning::Could not install over the previous test build (different signing key); skipping the update check."
+    fi
+  } || echo "::warning::Previous test build would not install; skipping the update check."
+  adb uninstall "$PKG" >/dev/null 2>&1 || true
+fi
+
+# 2) Fresh install.
 adb install -r -g "$APK" || { echo "::error::Install failed"; exit 1; }
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null
 check "launch" 12
@@ -65,3 +107,8 @@ adb shell cmd uimode night no >/dev/null 2>&1 || true
 adb logcat -d > out/logcat.txt; adb logcat -d -b crash > out/crash.txt
 echo "Opened every screen without a crash."
 grep -E "ReactNativeJS.*(Error|error)" out/logcat.txt | tail -20 || true
+
+# Any JavaScript errors from the whole run, in the job log (no download needed).
+adb logcat -d > out/logcat.txt
+echo "----- JavaScript errors during the run (should be empty) -----"
+grep -E "ReactNativeJS.*(Error|Exception|Warning: )" out/logcat.txt | grep -v "Require cycle" | tail -40 || true

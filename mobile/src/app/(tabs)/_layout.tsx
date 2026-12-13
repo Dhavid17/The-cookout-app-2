@@ -83,7 +83,8 @@ function TabItem({ focused, m, onPress, badge, pill }: { focused: boolean; m: (t
 export default function TabsLayout() {
   const me = useMe();
   const { c } = useTheme();
-  if (!me) return <Redirect href="/" />;
+  // Go straight to sign-in (not back to the start screen, which would send us here again).
+  if (!me) return <Redirect href="/sign-in" />;
   // No way round the email code by opening a link straight into the app.
   if (me.emailVerified === false) return <Redirect href="/verify-email" />;
   const center = me.role === 'admin' ? 'console' : me.role === 'host' ? 'hostboard' : 'tickets';

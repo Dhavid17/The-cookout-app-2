@@ -150,6 +150,48 @@ let demoCode: { uid: string; code: string; expiresAt: number; attempts: number }
 const nowIso = () => new Date().toISOString();
 
 /** Shallow equality by default so selectors may return derived arrays/objects without re-render loops. */
+/**
+ * When the app updates, the sample neighborhood is refreshed, but anything made on this phone is kept: accounts
+ * created here (and what they host, their tickets, pro page, bookings and volunteer forms), plus the session.
+ * Before this, an update wiped a freshly made account while still remembering it as signed in.
+ */
+function keepMyStuff(old: Partial<State>, fresh: ReturnType<typeof initialData>) {
+  const seedIds = new Set(fresh.users.map((u) => u.id));
+  const mine = (old.users ?? []).filter((u) => u && !seedIds.has(u.id));
+  const ids = new Set(mine.map((u) => u.id));
+  const keep = <T,>(list: T[] | undefined, own: (x: T) => boolean, freshList: T[], key: (x: T) => string) => {
+    const kept = (list ?? []).filter((x) => { try { return own(x); } catch { return false; } });
+    const seen = new Set(kept.map(key));
+    return [...kept, ...freshList.filter((x) => !seen.has(key(x)))];
+  };
+  const events = keep(old.events, (e) => ids.has(e.hostId), fresh.events, (e) => e.id);
+  const eventIds = new Set(events.map((e) => e.id));
+  const meId = old.meId && (seedIds.has(old.meId) || ids.has(old.meId)) ? old.meId : null;
+  return {
+    ...old,
+    ...fresh,
+    meId,
+    users: [...fresh.users, ...mine],
+    events,
+    tickets: keep(old.tickets, (t) => ids.has(t.userId) && eventIds.has(t.eventId), fresh.tickets, (t) => t.id),
+    pros: keep(old.pros, (p) => ids.has(p.id), fresh.pros, (p) => p.id),
+    bookings: keep(old.bookings, (b) => (ids.has(b.hostId) || ids.has(b.proId)) && eventIds.has(b.eventId), fresh.bookings, (b) => b.id),
+    volunteerApps: keep(old.volunteerApps, (a) => ids.has(a.userId) && eventIds.has(a.eventId), fresh.volunteerApps, (a) => a.id),
+    notifications: keep(old.notifications, (n) => ids.has(n.userId), fresh.notifications, (n) => n.id).slice(0, 300),
+  };
+}
+
+let gaveUp = false;
+const gaveUpListeners = new Set<() => void>();
+function hydrationGaveUp() { gaveUp = true; gaveUpListeners.forEach((f) => f()); }
+/** True once saved data loaded, or loading failed and we started fresh instead. */
+export const hydrationSettled = () => gaveUp || useApp.persist.hasHydrated();
+export const onHydrationSettled = (f: () => void) => {
+  gaveUpListeners.add(f);
+  const off = useApp.persist.onFinishHydration(f);
+  return () => { gaveUpListeners.delete(f); off(); };
+};
+
 export const useApp = createWithEqualityFn<State & Actions>()(
   persist(
     (set, get) => {
@@ -794,7 +836,14 @@ export const useApp = createWithEqualityFn<State & Actions>()(
         : { ...s, toast: null }) as State & Actions,
       // v3 added follows, pickup slots, diet tags and waitlists; v4 volunteers' forms, pros and bookings:
       // refresh the on-device demo data, keep the session.
-      migrate: (persisted) => ({ ...(persisted as State), ...initialData() }) as State & Actions,
+      migrate: (persisted) => keepMyStuff(persisted as Partial<State>, initialData()) as State & Actions,
+      // If the saved copy can't be read (corrupt or too big), start clean rather than sit on a blank screen.
+      onRehydrateStorage: () => (state, error) => {
+        if (error) { hydrationGaveUp(); useApp.setState({ ...initialData(), meId: null }); return; }
+        // Never stay "signed in" as an account that isn't on this phone any more: that sent the app round in circles.
+        const s = state ?? useApp.getState();
+        if (s.meId && !s.users.some((u) => u.id === s.meId)) useApp.setState({ meId: null });
+      },
     },
   ),
   shallow,
