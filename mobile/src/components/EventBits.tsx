@@ -7,7 +7,7 @@ import { IconBtn, Pill, PressableScale, Row, Txt } from './ui';
 import { LiveDot } from './motion';
 import { useApp } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
-import { clock, dayLabel, lowestPrice, money, platesLeft } from '@/lib/format';
+import { clock, dayLabel, lowestPrice, money, platesLeft, allIn } from '@/lib/format';
 import type { CookoutEvent } from '@/data/types';
 
 export function useSaved(eventId: string) {
@@ -39,7 +39,7 @@ export function EventRow({ e, right, onPress }: { e: CookoutEvent; right?: React
         <Txt v="h3" numberOfLines={1}>{e.title}</Txt>
         <Txt v="small" muted numberOfLines={1}>{host?.groupName ?? host?.name} · {e.venue.name}</Txt>
         <Row gap={6} style={{ marginTop: 2 }}>
-          <Pill tone="soft" label={lowestPrice(e) === 0 ? 'Free' : `From ${money(lowestPrice(e))}`} />
+          <Pill tone="soft" label={lowestPrice(e) === 0 ? 'Free' : `From ${money(allIn(lowestPrice(e)))}`} />
           {e.items.length > 0 && left > 0 && left < 25 && <Pill tone="accent" label={`${left} left`} />}
           {e.items.length > 0 && left === 0 && <Pill tone="ink" label="Sold out" />}
           {e.isPrivate && <Pill tone="soft" icon="lock-closed" label="Private" />}

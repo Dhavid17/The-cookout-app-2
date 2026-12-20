@@ -1,3 +1,4 @@
+import { TrustBadges } from '@/components/Trust';
 import React, { useState } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { Extrapolation, FadeInDown, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -53,6 +54,7 @@ export default function HostProfile() {
               <Pill tone="soft" label={host.hostType === 'group' ? 'Group host' : host.hostType === 'commercial' ? 'Business' : 'Home cook'} />
               <Pill tone="soft" icon="location-outline" label={host.area} />
               {reviews.length > 0 && <Row gap={4}><Stars value={avg} size={13} /><Txt v="small" muted>{avg.toFixed(1)} ({reviews.length})</Txt></Row>}
+              <TrustBadges user={host} />
             </Row>
             {!!host.bio && <Txt muted>{host.bio}</Txt>}
           </View>

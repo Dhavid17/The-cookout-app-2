@@ -12,7 +12,8 @@ import {
 } from 'firebase/firestore';
 import { fb } from './firebase';
 import { useApp } from '@/store/app';
-import type { AppNotification, Booking, CookoutEvent, JoinRequest, Message, ProProfile, ProReview, Report, Review, Thread, Ticket, User, VolunteerApp } from '@/data/types';
+import { useMore } from '@/store/more';
+import type { AppNotification, Booking, CookoutEvent, Credential, JoinRequest, Message, ProProfile, ProReview, Report, Review, Thread, Ticket, User, VolunteerApp } from '@/data/types';
 
 const undef = <T extends Record<string, unknown>>(o: T): T => {
   // Firestore stores "no value" as null; the app's types use undefined.
@@ -27,7 +28,7 @@ export const toEvent = (id: string, d: DocumentData): CookoutEvent => undef({
   capacity: d.capacity ?? 0, items: d.items ?? [], isFree: !!d.isFree, isPrivate: !!d.isPrivate, donations: !!d.donations,
   status: d.status, adminNote: d.adminNote, flyer: d.flyer ?? { palette: 0, motif: 'sun' }, coverUri: d.coverUri, videoUri: d.videoUri,
   featuredUntil: d.featuredUntil, featuredFrom: d.featuredFrom ?? undefined, truck: d.truck, volunteerRoles: d.volunteerRoles ?? [], rsvps: d.rsvps ?? [],
-  pickupSlots: d.pickupSlots ?? [], waitlistCount: d.waitlistCount ?? 0, waitlist: [], team: d.team ?? [], createdAt: d.createdAt ?? '', updatedAt: d.updatedAt ?? '',
+  pickupSlots: d.pickupSlots ?? [], waitlistCount: d.waitlistCount ?? 0, waitlist: [], team: d.team ?? [], cohosts: d.cohosts ?? [], createdAt: d.createdAt ?? '', updatedAt: d.updatedAt ?? '',
 });
 
 export const toPro = (id: string, d: DocumentData): ProProfile => undef({
@@ -48,6 +49,7 @@ const fromProfile = (id: string, d: DocumentData): User => ({
   interests: [], area: d.area ?? '', notif: { messages: true, eventChanges: true, nearby: true, requests: true }, plan: 'free',
   hostType: d.hostType ?? 'individual', groupName: d.groupName ?? undefined, stripeConnected: false, blocked: [], joinedAt: d.joinedAt ?? '',
   hostRating: d.hostRating ?? undefined, hostReviewCount: d.hostReviewCount ?? 0,
+  idVerified: d.idVerified === true, badges: d.badges ?? [], sellerType: d.sellerType ?? undefined,
 });
 
 export const toMe = (id: string, d: DocumentData): User => undef({
@@ -56,6 +58,7 @@ export const toMe = (id: string, d: DocumentData): User => undef({
   trialEndsAt: d.trialEndsAt, usedTrial: d.usedTrial, hostType: d.hostType ?? 'individual', groupName: d.groupName,
   stripeConnected: !!d.stripeConnected, blocked: d.blocked ?? [], suspended: d.suspended, following: d.following ?? [], joinedAt: d.joinedAt ?? '',
   hostRating: d.hostRating, hostReviewCount: d.hostReviewCount, volunteerProfile: d.volunteerProfile,
+  idVerified: d.idVerified === true, badges: d.badges ?? [], sellerType: d.sellerType, showGoing: d.showGoing,
 });
 
 // ---- merging several listeners into one list ----
@@ -142,6 +145,21 @@ export function startLiveSync(uid: string) {
   });
   evListen('public', where('status', 'in', ['approved', 'cancelled']), orderBy('start', 'desc'), limit(400));
   evListen('mine', where('hostId', '==', uid), limit(200));
+  // Events I help run as a co-host or at the door.
+  evListen('team', where('cohostIds', 'array-contains', uid), limit(100));
+
+  // Friends, where they're going, and my own badge paperwork.
+  listen(query(collection(db, 'friends'), where('members', 'array-contains', uid), limit(1000)), (docs) => {
+    useMore.setState({ friends: docs.map((d) => ({ id: d.id, members: d.data.members, from: d.data.from, to: d.data.to, status: d.data.status, createdAt: d.data.createdAt ?? '' })) });
+    needProfiles(docs.flatMap((d) => d.data.members as string[]));
+  });
+  listen(query(collection(db, 'users', uid, 'friendsGoing'), limit(500)), (docs) => {
+    useMore.setState({ friendsGoing: Object.fromEntries(docs.map((d) => [d.id, (d.data.uids ?? []) as string[]])) });
+    needProfiles(docs.flatMap((d) => (d.data.uids ?? []) as string[]));
+  });
+  listen(query(collection(db, 'credentials'), where('uid', '==', uid), limit(10)), (docs) => {
+    useMore.setState((m) => ({ credentials: [...m.credentials.filter((c) => c.uid !== uid), ...docs.map((d) => d.data as Credential)] }));
+  });
   listen(query(collection(db, 'events'), where('hostId', '==', uid), where('isPrivate', '==', true)), (docs) => docs.forEach((d) => fillSecureVenue(d.id)));
   listen(query(collectionGroup(db, 'waitlist'), where('uid', '==', uid)), (docs) => {
     myWaitlist.clear();
@@ -297,6 +315,10 @@ function startAdmin(uid: string) {
   });
   listen(query(collection(db, 'reports'), orderBy('createdAt', 'desc'), limit(200)), (docs) => {
     setS({ reports: docs.map((d) => undef({ id: d.id, reporterId: d.data.reporterId, targetType: d.data.targetType, targetId: d.data.targetId, reason: d.data.reason, details: d.data.details, status: d.data.status, createdAt: d.data.createdAt }) as Report) });
+  });
+  listen(query(collection(db, 'credentials'), where('status', '==', 'pending'), limit(200)), (docs) => {
+    useMore.setState((m) => ({ credentials: [...m.credentials.filter((c) => c.status !== 'pending' || c.uid === uid), ...docs.map((d) => d.data as Credential).filter((c) => c.uid !== uid)] }));
+    needProfiles(docs.map((d) => d.data.uid as string));
   });
   listen(query(collection(db, 'reviews'), where('status', '==', 'pending'), limit(200)), (docs) => {
     setS((s) => {

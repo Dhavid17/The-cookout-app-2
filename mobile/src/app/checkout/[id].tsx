@@ -9,7 +9,7 @@ import { EmberField } from '@/components/motion';
 import { useApp, useEvent } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
 import { palette } from '@/theme/tokens';
-import { money2, SERVICE_FEE, fullDate, clock } from '@/lib/format';
+import { money2, SERVICE_FEE, fullDate, clock, allIn } from '@/lib/format';
 import { usePay } from '@/services/payments';
 import { localAlert } from '@/services/notifications';
 import { addToCalendar } from '@/services/calendar';
@@ -77,7 +77,7 @@ export default function Checkout() {
             <Card key={it.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, opacity: left === 0 ? 0.5 : 1 }}>
               <View style={{ flex: 1 }}>
                 <Txt v="h3">{it.name}</Txt>
-                <Txt v="small" muted>{money2(it.price)} · {left === 0 ? 'Sold out' : `${left} left`}</Txt>
+                <Txt v="small" muted>{money2(allIn(it.price))} incl. fees · {left === 0 ? 'Sold out' : `${left} left`}</Txt>
                 <View style={{ marginTop: 6 }}><DietChips item={it} small /></View>
               </View>
               <Row gap={4} style={{ backgroundColor: c.surfaceAlt, borderRadius: 999, padding: 4 }}>

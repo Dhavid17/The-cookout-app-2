@@ -1,5 +1,6 @@
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { z } from 'zod';
+import { canDoor } from '../lib/team';
 import { db, FieldValue, nowIso, SERVICE_FEE_CENTS } from '../lib/core';
 import { requireUser } from '../lib/guards';
 import { notify } from '../lib/notify';
@@ -184,7 +185,7 @@ export const checkIn = onCall({ cors: false }, async (req) => {
   await rateLimit(`checkin:${c.uid}`, 600, 3600);
   const { eventId, code } = parse(z.object({ eventId: id, code: z.string().trim().toUpperCase().regex(/^CK-[A-Z0-9-]{4,24}$/) }).strict(), req.data);
   const e = (await db.doc(`events/${eventId}`).get()).data();
-  if (!e || e.hostId !== c.uid) throw new HttpsError('permission-denied', 'Only the host can check guests in.');
+  if (!canDoor(e as never, c.uid)) throw new HttpsError('permission-denied', 'Only the host and their team can check guests in.');
   const q = await db.collection('tickets').where('code', '==', code).limit(1).get();
   if (q.empty) return { status: 'not-found' };
   const t = q.docs[0];

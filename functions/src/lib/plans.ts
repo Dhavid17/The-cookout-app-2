@@ -55,3 +55,14 @@ export function boostWasted(o: { now: number; eventStart?: number; eventEnd: num
   const reach = o.eventStart ?? o.eventEnd;
   return Object.keys(BOOSTS).map(Number).filter((d) => d < o.days).some((d) => start + d * DAY_MS >= reach);
 }
+
+/** The price guests actually pay per item, service fee included ("all-in"), for share pages and previews. */
+const SERVICE_FEE_CENTS = 250;
+const money = (cents: number) => `$${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
+export function allInFrom(items: { price: number; qty: number; sold: number }[], isFree: boolean) {
+  const open = items.filter((i) => i.qty - i.sold > 0);
+  if (isFree || !items.length) return 'Free';
+  if (!open.length) return 'Sold out';
+  const lo = Math.min(...open.map((i) => Math.round(i.price * 100)));
+  return `From ${money(lo + SERVICE_FEE_CENTS)} incl. fees`;
+}

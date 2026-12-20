@@ -331,7 +331,8 @@ export default function ManageEvent() {
 
       <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={e.title}>
         <SheetAction icon="eye-outline" label="See the event page" onPress={() => { setMenuOpen(false); router.push(`/event/${e.id}`); }} />
-        <SheetAction icon="share-outline" label="Share" onPress={() => { setMenuOpen(false); void Share.share({ message: `Come through! ${e.title} — https://the-cookout-92ffe.web.app/e/${e.id}` }); }} />
+        <SheetAction icon="share-outline" label="Share" onPress={() => { setMenuOpen(false); void Share.share({ message: `Come through! ${e.title} — https://the-cookout-92ffe.web.app/e/${e.id}?ref=host` }); }} />
+        <SheetAction icon="people-outline" label={`Team${e.cohosts?.length ? ` · ${e.cohosts.length}` : ''}`} onPress={() => { setMenuOpen(false); router.push(`/hosting/team/${e.id}`); }} />
         {e.status !== 'cancelled' && !ended && <SheetAction icon="close-circle-outline" label="Cancel event" danger onPress={() => { setMenuOpen(false); setCancelOpen(true); }} />}
       </Sheet>
       <ConfirmSheet visible={cancelOpen} onClose={() => setCancelOpen(false)} danger title="Cancel this event?" body={`Everyone with a ticket or RSVP gets notified${e.items.length ? ' and paid plates are refunded automatically' : ''}. This can’t be undone.`} confirm="Cancel event" onConfirm={() => { useApp.getState().cancelEvent(e.id); tap('warning'); }} />

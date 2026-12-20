@@ -828,13 +828,13 @@ export const useApp = createWithEqualityFn<State & Actions>()(
     {
       name: 'cookout-app-v2',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 4,
+      version: 5,
       // Live builds keep only preferences on the device; everything else comes fresh from the server
       // (so messages, tickets and other people's names are never left in plain on-device storage).
       partialize: (s) => (LIVE
         ? { meId: s.meId, seenIntro: s.seenIntro, profileDone: s.profileDone, tourDone: s.tourDone, hostOnboarded: s.hostOnboarded, themePref: s.themePref }
         : { ...s, toast: null }) as State & Actions,
-      // v3 added follows, pickup slots, diet tags and waitlists; v4 volunteers' forms, pros and bookings:
+      // v3 added follows, pickup slots, diet tags and waitlists; v4 volunteers' forms, pros and bookings; v5 trust badges and co-hosts:
       // refresh the on-device demo data, keep the session.
       migrate: (persisted) => keepMyStuff(persisted as Partial<State>, initialData()) as State & Actions,
       // If the saved copy can't be read (corrupt or too big), start clean rather than sit on a blank screen.

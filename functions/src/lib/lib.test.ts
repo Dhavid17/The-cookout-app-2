@@ -1,3 +1,7 @@
+import { roleOf, canDoor, canManage } from './team';
+import { allInFrom } from './plans';
+import { zip } from './zip';
+import { inflateRawSync } from 'node:zlib';
 import { boostWasted, boostWindow } from './plans';
 import { describe, expect, it } from 'vitest';
 import { priceOrder, planAllows } from './plans';
@@ -169,5 +173,34 @@ describe('pin it on top', () => {
     expect(boostWasted({ now, eventStart, eventEnd, days: 7 })).toBe(false); // 7 days reaches the event, 3 doesn't
     expect(boostWasted({ now, eventStart, eventEnd, days: 14 })).toBe(true); // 7 already covers it
     expect(boostWasted({ now: eventEnd + 1, eventStart, eventEnd, days: 3 })).toBe(true);
+  });
+});
+
+describe('co-host roles', () => {
+  const e = { hostId: 'h', cohosts: [{ uid: 'm', role: 'manager' as const }, { uid: 'd', role: 'door' as const }] };
+  it('host, manager and door can scan; only host and manager can edit', () => {
+    expect(roleOf(e, 'h')).toBe('host');
+    expect([canDoor(e, 'h'), canDoor(e, 'm'), canDoor(e, 'd'), canDoor(e, 'x')]).toEqual([true, true, true, false]);
+    expect([canManage(e, 'h'), canManage(e, 'm'), canManage(e, 'd'), canManage(e, 'x')]).toEqual([true, true, false, false]);
+    expect(canDoor(undefined, 'h')).toBe(false);
+  });
+});
+
+describe('all-in price on share pages', () => {
+  it('adds the service fee and ignores sold-out items', () => {
+    expect(allInFrom([{ price: 12, qty: 10, sold: 0 }, { price: 8, qty: 5, sold: 5 }], false)).toBe('From $14.50 incl. fees');
+    expect(allInFrom([{ price: 10, qty: 1, sold: 1 }], false)).toBe('Sold out');
+    expect(allInFrom([], true)).toBe('Free');
+  });
+});
+
+describe('wallet pass zip', () => {
+  it('writes a readable zip', () => {
+    const body = Buffer.from('{"formatVersion":1}');
+    const z = zip({ 'pass.json': body });
+    expect(z.readUInt32LE(0)).toBe(0x04034b50);
+    const nameLen = z.readUInt16LE(26); const size = z.readUInt32LE(18);
+    expect(inflateRawSync(z.subarray(30 + nameLen, 30 + nameLen + size)).toString()).toBe(body.toString());
+    expect(z.readUInt32LE(z.length - 22)).toBe(0x06054b50);
   });
 });

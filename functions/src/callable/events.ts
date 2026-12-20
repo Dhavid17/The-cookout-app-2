@@ -1,5 +1,6 @@
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { z } from 'zod';
+import { canManage } from '../lib/team';
 import { db, FieldValue, nowIso } from '../lib/core';
 import { requireAdmin, requireUser } from '../lib/guards';
 import { notify, notifyAdmins, notifyMany } from '../lib/notify';
@@ -23,9 +24,13 @@ async function ticketHolders(eventId: string) {
 export const saveEvent = onCall(opts, async (req) => {
   const c = await requireUser(req);
   await rateLimit(`saveEvent:${c.uid}`, 30, 3600);
-  if (c.role !== 'host' && c.role !== 'admin') throw new HttpsError('permission-denied', 'Set up hosting first.');
   const input = parse(eventInput, req.data);
-  const plan = c.plan as Plan;
+  // A co-host with the manager role may edit; the host's plan applies, and the host stays the owner.
+  const existing = input.id ? (await db.doc(`events/${input.id}`).get()).data() : undefined;
+  const asManager = !!existing && existing.hostId !== c.uid && canManage(existing as never, c.uid);
+  if (!asManager && c.role !== 'host' && c.role !== 'admin') throw new HttpsError('permission-denied', 'Set up hosting first.');
+  const plan = (asManager ? (await db.doc(`users/${existing!.hostId}`).get()).get('plan') ?? 'free' : c.plan) as Plan;
+  const ownerId: string = asManager ? existing!.hostId : c.uid;
 
   const start = new Date(input.start).getTime();
   const end = new Date(input.end).getTime();
@@ -43,11 +48,11 @@ export const saveEvent = onCall(opts, async (req) => {
     const snap = await tx.get(ref);
     const prev = snap.data();
     if (prev) {
-      if (prev.hostId !== c.uid) throw new HttpsError('permission-denied', 'You can only edit your own events.');
+      if (prev.hostId !== ownerId || (prev.hostId !== c.uid && !canManage(prev as never, c.uid))) throw new HttpsError('permission-denied', 'You can only edit your own events.');
       if (prev.status === 'cancelled') throw new HttpsError('failed-precondition', 'Cancelled events can’t be edited.');
       if (new Date(prev.end).getTime() < Date.now()) throw new HttpsError('failed-precondition', 'This event has ended.');
     } else if (!planAllows(plan, 'unlimited')) {
-      const made = await tx.get(db.collection('events').where('hostId', '==', c.uid).where('status', 'in', [...LIMIT_STATUSES]).count());
+      const made = await tx.get(db.collection('events').where('hostId', '==', ownerId).where('status', 'in', [...LIMIT_STATUSES]).count());
       if (made.data().count >= FREE_EVENT_LIMIT) throw new HttpsError('resource-exhausted', `The Free plan includes ${FREE_EVENT_LIMIT} events. Upgrade to create more.`);
     }
     // Preserve sold counts; never let quantity drop below what's already sold; never remove sold items.
@@ -72,7 +77,7 @@ export const saveEvent = onCall(opts, async (req) => {
     const status = input.submit ? 'pending' : prev?.status === 'approved' ? 'approved' : prev?.status ?? 'draft';
     const isPrivate = input.isPrivate;
     const doc = {
-      hostId: c.uid, title: input.title, tagline: input.tagline ?? '', category: input.category, description: input.description,
+      hostId: ownerId, title: input.title, allergenTags: [...new Set(input.items.flatMap((i) => i.allergenTags ?? []))], tagline: input.tagline ?? '', category: input.category, description: input.description,
       start: new Date(start).toISOString(), end: new Date(end).toISOString(),
       // Private events publish only an approximate area; the exact address lives in /secure/venue.
       venue: isPrivate ? { name: input.venue.name, address: 'Shared once the host accepts you', lat: Math.round(input.venue.lat * 100) / 100, lng: Math.round(input.venue.lng * 100) / 100 } : input.venue,

@@ -80,6 +80,21 @@ export const stripeWebhook = onRequest({ secrets: [STRIPE_SECRET_KEY, STRIPE_WEB
         if (uid) await db.doc(`users/${uid}`).update({ stripeConnected: !!(acct.charges_enabled || acct.payouts_enabled), updatedAt: nowIso() });
         break;
       }
+      case 'identity.verification_session.verified': {
+        const vs = event.data.object as Stripe.Identity.VerificationSession;
+        const uid = vs.metadata?.uid;
+        if (uid) {
+          await db.doc(`users/${uid}`).update({ idVerified: true, idVerifiedAt: nowIso(), updatedAt: nowIso() });
+          await notify(uid, 'system', 'ID verified', 'Your ID check passed. Guests now see the Verified badge on your events.', '/hosting');
+        }
+        break;
+      }
+      case 'identity.verification_session.requires_input': {
+        const vs = event.data.object as Stripe.Identity.VerificationSession;
+        const uid = vs.metadata?.uid;
+        if (uid) await notify(uid, 'system', 'ID check needs another try', 'Stripe couldn’t confirm your ID. Open Hosting → Get verified to try again.', '/trust');
+        break;
+      }
       default:
         break;
     }

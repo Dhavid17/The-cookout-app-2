@@ -20,9 +20,9 @@ export const seedUsers: User[] = [
   { id: 'u_bayou', name: 'Bayou Bowl', email: 'bayou@cookout.app', password: DEMO_PW, bio: 'Gumbo, étouffée and red beans out of a 1979 step van.', role: 'host', interests: ['Food trucks'], area: 'Edgewood', notif, plan: 'gold', hostType: 'commercial', stripeConnected: true, blocked: [], joinedAt: ago(120) },
   { id: 'u_halal', name: 'Halal Grill', email: 'halal@cookout.app', password: DEMO_PW, bio: 'Chicken and lamb over rice, white sauce on everything.', role: 'host', interests: ['Food trucks'], area: 'West End', notif, plan: 'gold', hostType: 'commercial', stripeConnected: true, blocked: [], joinedAt: ago(200) },
   { id: 'u_guest', name: 'Jordan Ellis', email: 'guest@cookout.app', password: DEMO_PW, role: 'guest', interests: ['Food', 'Music', 'Food trucks'], area: 'West End, Atlanta', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], following: ['u_dee', 'u_smoke'], joinedAt: ago(40) },
-  { id: 'u_dee', name: "Mama Dee's Kitchen", email: 'host@cookout.app', password: DEMO_PW, bio: 'Soul food plates out of my backyard since 2011. Oxtails on Saturdays, fish on Fridays.', role: 'host', interests: ['Food', 'Family'], area: 'Southwest Atlanta', notif, plan: 'platinum', hostType: 'individual', stripeConnected: true, blocked: [], joinedAt: ago(300) },
+  { id: 'u_dee', name: "Mama Dee's Kitchen", email: 'host@cookout.app', password: DEMO_PW, bio: 'Soul food plates out of my backyard since 2011. Oxtails on Saturdays, fish on Fridays.', role: 'host', interests: ['Food', 'Family'], area: 'Southwest Atlanta', notif, plan: 'platinum', hostType: 'individual', stripeConnected: true, blocked: [], idVerified: true, badges: ['cottage', 'handler'], sellerType: 'cottage', joinedAt: ago(300) },
   { id: 'u_zion', name: 'Greater Mt. Zion Church', email: 'zion@cookout.app', password: DEMO_PW, bio: 'Fish fries, fellowship and fundraisers for our youth choir.', role: 'host', interests: ['Church', 'Fundraisers'], area: 'Vine City', notif, plan: 'platinum', hostType: 'group', groupName: 'Greater Mt. Zion', stripeConnected: true, blocked: [], joinedAt: ago(200) },
-  { id: 'u_smoke', name: 'Smoke Ring BBQ', email: 'smoke@cookout.app', password: DEMO_PW, bio: 'Texas-style brisket on wheels. Follow the smoke.', role: 'host', interests: ['Food trucks'], area: 'Old Fourth Ward', notif, plan: 'gold', hostType: 'commercial', stripeConnected: true, blocked: [], joinedAt: ago(150) },
+  { id: 'u_smoke', idVerified: true, badges: ['truck', 'handler'], sellerType: 'truck', name: 'Smoke Ring BBQ', email: 'smoke@cookout.app', password: DEMO_PW, bio: 'Texas-style brisket on wheels. Follow the smoke.', role: 'host', interests: ['Food trucks'], area: 'Old Fourth Ward', notif, plan: 'gold', hostType: 'commercial', stripeConnected: true, blocked: [], joinedAt: ago(150) },
   { id: 'u_rec', name: 'Westside Rec League', email: 'rec@cookout.app', password: DEMO_PW, bio: 'Pickup games, field days and the best hot dogs in the county.', role: 'host', interests: ['Sports'], area: 'Adair Park', notif, plan: 'silver', hostType: 'group', stripeConnected: false, blocked: [], joinedAt: ago(120) },
   { id: 'u_kool', name: 'DJ Kool Breeze', email: 'kool@cookout.app', password: DEMO_PW, bio: 'Old school, new school, block party school.', role: 'host', interests: ['Music', 'Dancing'], area: 'East Point', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], joinedAt: ago(90) },
   { id: 'u_admin', name: 'Cookout Team', email: 'admin@cookout.app', password: DEMO_PW, role: 'admin', interests: [], area: 'HQ', notif, plan: 'free', hostType: 'individual', stripeConnected: false, blocked: [], joinedAt: ago(400) },
@@ -51,7 +51,7 @@ export const seedEvents: CookoutEvent[] = [
     items: [
       { id: 'i1', name: 'Oxtail plate', description: 'Oxtails, rice & peas, cabbage, cornbread', kind: 'plate', price: 22, qty: 80, sold: 51, tags: ['gluten-free', 'dairy-free'] },
       { id: 'i2', name: 'Half plate', description: 'Smaller portion, same sides', kind: 'plate', price: 14, qty: 40, sold: 18, tags: ['gluten-free', 'dairy-free'] },
-      { id: 'i3', name: 'Pound cake slice', kind: 'plate', price: 5, qty: 60, sold: 22, tags: ['vegetarian'], allergens: 'Eggs, milk, wheat' },
+      { id: 'i3', name: 'Pound cake slice', kind: 'plate', price: 5, qty: 60, sold: 22, tags: ['vegetarian'], allergenTags: ['eggs', 'milk', 'wheat'] },
     ],
     isFree: false, flyer: { palette: 0, motif: 'sun' },
     // On top of Discover, through the event.
@@ -213,6 +213,7 @@ export const seedEvents: CookoutEvent[] = [
 ];
 
 export const seedTickets: Ticket[] = [
+  { id: 't_marcus_ox', code: 'CK-MB7X-OX22', eventId: 'e_oxtail', userId: 'u_marcus', kind: 'paid', lines: [{ itemId: 'i1', name: 'Oxtail plate', qty: 1, unitPrice: 22 }], subtotal: 22, fee: 2.5, total: 24.5, createdAt: ago(1) },
   { id: 't_past', code: 'CK-7Q2M-K8PD', eventId: 'e_past', userId: 'u_guest', kind: 'paid', lines: [{ itemId: 'i1', name: 'Chicken plate', qty: 2, unitPrice: 16 }], subtotal: 32, fee: 5, total: 37, createdAt: ago(8), checkedInAt: ago(6) },
 ];
 

@@ -1,6 +1,6 @@
 /** Small building blocks for diet labels, pickup windows, promo video and follow buttons. */
 import React from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Button, PressableScale, Row, Txt, tap } from '@/components/ui';
@@ -8,15 +8,15 @@ import { useApp, useMe } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
 import { palette, radius } from '@/theme/tokens';
 import { clock } from '@/lib/format';
-import { DIET_LABEL, type DietTag, type PickupSlot, type SaleItem } from '@/data/types';
+import { ALLERGENS, DIET_LABEL, type Allergen, type DietTag, type PickupSlot, type SaleItem } from '@/data/types';
 
 const DIET_ICON: Record<DietTag, keyof typeof Ionicons.glyphMap> = {
   vegan: 'leaf', vegetarian: 'leaf-outline', halal: 'moon-outline', 'gluten-free': 'nutrition-outline', 'dairy-free': 'water-outline', 'nut-free': 'ban-outline', spicy: 'flame',
 };
 
-export function DietChips({ item, small }: { item: Pick<SaleItem, 'tags' | 'allergens'>; small?: boolean }) {
+export function DietChips({ item, small }: { item: Pick<SaleItem, 'tags' | 'allergens' | 'allergenTags'>; small?: boolean }) {
   const { c } = useTheme();
-  if (!item.tags?.length && !item.allergens) return null;
+  if (!item.tags?.length && !item.allergens && !item.allergenTags?.length) return null;
   return (
     <View style={{ gap: 6 }}>
       {!!item.tags?.length && (
@@ -29,9 +29,44 @@ export function DietChips({ item, small }: { item: Pick<SaleItem, 'tags' | 'alle
           ))}
         </Row>
       )}
+      {!!item.allergenTags?.length && (
+        <Row gap={5} style={{ flexWrap: 'wrap' }} accessibilityLabel={`Contains ${item.allergenTags.map((a) => ALLERGEN_LABEL[a]).join(', ')}`}>
+          <Ionicons name="warning" size={12} color={c.accent} />
+          {item.allergenTags.map((a) => (
+            <View key={a} style={{ paddingHorizontal: 7, height: small ? 20 : 22, borderRadius: radius.pill, borderWidth: 1, borderColor: c.line, justifyContent: 'center' }}>
+              <Txt v="small" style={{ fontSize: 11 }}>{ALLERGEN_LABEL[a]}</Txt>
+            </View>
+          ))}
+        </Row>
+      )}
       {!!item.allergens && (
         <Row gap={5}><Ionicons name="warning-outline" size={12} color={c.muted} /><Txt v="small" muted style={{ fontSize: 11.5 }}>Contains: {item.allergens}</Txt></Row>
       )}
+    </View>
+  );
+}
+
+export const ALLERGEN_LABEL: Record<Allergen, string> = {
+  milk: 'Milk', eggs: 'Eggs', fish: 'Fish', shellfish: 'Shellfish', 'tree-nuts': 'Tree nuts', peanuts: 'Peanuts', wheat: 'Wheat', soy: 'Soy', sesame: 'Sesame',
+};
+
+/** Tap the major allergens a dish contains. Used in the event editor. */
+export function AllergenPicker({ value, onChange }: { value: Allergen[]; onChange: (v: Allergen[]) => void }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ gap: 6 }}>
+      <Txt v="small" muted>Contains any of these?</Txt>
+      <Row gap={6} style={{ flexWrap: 'wrap' }}>
+        {ALLERGENS.map((a) => {
+          const on = value.includes(a);
+          return (
+            <Pressable key={a} onPress={() => onChange(on ? value.filter((x) => x !== a) : [...value, a])} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={ALLERGEN_LABEL[a]}
+              style={{ paddingHorizontal: 10, height: 30, borderRadius: radius.pill, justifyContent: 'center', borderWidth: 1, borderColor: on ? c.accent : c.line, backgroundColor: on ? 'rgba(245,38,127,0.10)' : 'transparent' }}>
+              <Txt v="small" color={on ? c.accent : c.ink}>{ALLERGEN_LABEL[a]}</Txt>
+            </Pressable>
+          );
+        })}
+      </Row>
     </View>
   );
 }

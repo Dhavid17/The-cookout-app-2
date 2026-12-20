@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Button, IconBtn, Pill, Row, Txt, tap } from '@/components/ui';
 import { FlyerArt } from '@/components/Flyer';
 import { useApp } from '@/store/app';
+import { useMore } from '@/store/more';
 import { useTheme } from '@/theme/ThemeProvider';
 import { flyerPalettes, fonts, palette } from '@/theme/tokens';
 import { clock, fullDate, money2, timeRange } from '@/lib/format';
@@ -77,6 +78,9 @@ export default function TicketScreen() {
 
       <View style={{ padding: 24, paddingBottom: insets.bottom + 20, gap: 10 }}>
         <Row gap={6} style={{ justifyContent: 'center' }}><Ionicons name="sync-outline" size={14} color={palette.paperDeep} /><Txt v="small" color={palette.paperDeep}>Tap the ticket to flip it</Txt></Row>
+        {!t.refundedAt && Platform.OS !== 'web' && (
+          <Button kind="ghost" icon="wallet-outline" title={Platform.OS === 'ios' ? 'Add to Apple Wallet' : 'Save to Google Wallet'} onPress={() => useMore.getState().addToWallet(t.id)} style={{ borderColor: 'rgba(255,255,255,0.25)' }} />
+        )}
         <Row gap={10}>
           <Button style={{ flex: 1 }} title={back ? 'Show details' : 'Show QR code'} kind="primary" icon={back ? 'document-text-outline' : 'qr-code-outline'} onPress={doFlip} />
           <IconBtn

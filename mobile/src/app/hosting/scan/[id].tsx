@@ -7,10 +7,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Button, Field, IconBtn, Row, Txt, tap } from '@/components/ui';
 import { useApp, useEvent } from '@/store/app';
+import { useMore, type ScanResult } from '@/store/more';
 import { palette } from '@/theme/tokens';
-import type { Ticket } from '@/data/types';
 
-type Result = { status: 'ok' | 'already' | 'wrong-event' | 'not-found' | 'refunded' | 'error'; ticket?: Ticket; name?: string };
+type Result = ScanResult;
 
 export default function Scan() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -22,8 +22,17 @@ export default function Scan() {
   const [code, setCode] = useState('');
   const [torch, setTorch] = useState(false);
   const lock = useRef(false);
-  const users = useApp((s) => s.users);
-  const stats = useApp((s) => { const t = s.tickets.filter((x) => x.eventId === id); return { all: t.length, in: t.filter((x) => x.checkedInAt).length }; });
+  const local = useApp((s) => { const t = s.tickets.filter((x) => x.eventId === id); return { all: t.length, in: t.filter((x) => x.checkedInAt).length }; });
+  const door = useMore((s) => s.doorCache[id]);
+  const queued = useMore((s) => (s.doorQueue[id] ?? []).length);
+  const [lastOffline, setLastOffline] = useState(false);
+  const stats = door ? { all: door.tickets.length, in: door.tickets.filter((x) => x.checkedInAt).length } : local;
+  // Download the guest list so the door keeps working with no signal; try to send any offline scans.
+  useEffect(() => {
+    void useMore.getState().loadDoor(id).then(() => useMore.getState().syncDoor(id));
+    const t = setInterval(() => { if ((useMore.getState().doorQueue[id] ?? []).length) void useMore.getState().syncDoor(id).then((n) => { if (n) setLastOffline(false); }); }, 30000);
+    return () => clearInterval(t);
+  }, [id]);
   const line = useSharedValue(0);
   useEffect(() => { line.value = withRepeat(withTiming(1, { duration: 1800, easing: Easing.inOut(Easing.quad) }), -1, true); }, [line]);
   const lineStyle = useAnimatedStyle(() => ({ transform: [{ translateY: line.value * 236 }] }));
@@ -31,8 +40,9 @@ export default function Scan() {
   const handle = async (raw: string) => {
     if (lock.current) return;
     lock.current = true;
-    const r = await useApp.getState().checkIn(id, raw);
+    const r = await useMore.getState().scan(id, raw);
     tap(r.status === 'ok' ? 'success' : 'warning');
+    setLastOffline(!!r.offline);
     setResult(r);
     setTimeout(() => { setResult(null); lock.current = false; }, 2200);
   };
@@ -43,7 +53,7 @@ export default function Scan() {
     'wrong-event': { color: palette.ember, icon: 'swap-horizontal', title: 'Ticket for another event' },
     'not-found': { color: palette.ember, icon: 'close-circle', title: 'Ticket not found' },
     refunded: { color: palette.ember, icon: 'return-down-back', title: 'Ticket was refunded' },
-    error: { color: palette.charcoal, icon: 'cloud-offline-outline', title: 'Couldn’t check — try again' },
+    error: { color: palette.charcoal, icon: 'cloud-offline-outline', title: 'Couldn’t check. Try again' },
   };
 
   return (
@@ -62,6 +72,14 @@ export default function Scan() {
           <IconBtn name={manual ? 'camera-outline' : 'keypad-outline'} tone="glass" label={manual ? 'Use camera' : 'Enter code'} onPress={() => setManual(!manual)} />
         </Row>
       </Row>
+
+      {(lastOffline || queued > 0) && (
+        <View style={{ position: 'absolute', top: insets.top + 64, left: 16, right: 16, zIndex: 2, backgroundColor: 'rgba(0,0,0,0.7)', borderRadius: 14, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }} accessibilityLiveRegion="polite">
+          <Ionicons name={lastOffline ? 'cloud-offline-outline' : 'cloud-upload-outline'} size={18} color={palette.mustard} />
+          <Txt v="small" color={palette.cream} style={{ flex: 1 }}>{lastOffline ? 'No signal. Checking tickets from the saved guest list.' : 'Back online.'}{queued ? ` ${queued} ${queued === 1 ? 'scan' : 'scans'} waiting to sync.` : ''}</Txt>
+          {queued > 0 && <Button small kind="ghost" title="Sync" onPress={() => void useMore.getState().syncDoor(id).then((n) => { if (n) { setLastOffline(false); useApp.getState().showToast(`${n} synced`); } })} style={{ borderColor: 'rgba(255,255,255,0.3)' }} />}
+        </View>
+      )}
 
       {!manual && perm?.granted && (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} pointerEvents="none">
@@ -99,8 +117,9 @@ export default function Scan() {
         <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut} style={[StyleSheet.absoluteFill, { backgroundColor: meta[result.status].color, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12 }]}>
           <Animated.View entering={ZoomIn.springify().damping(10)}><Ionicons name={meta[result.status].icon} size={120} color={palette.cream} /></Animated.View>
           <Txt v="display" color={palette.cream} center>{meta[result.status].title}</Txt>
-          {(result.name || result.ticket) && <Txt v="h2" color={palette.cream} center>{result.name ?? users.find((u) => u.id === result.ticket!.userId)?.name}</Txt>}
-          {result.ticket && result.status === 'ok' && <Txt color={palette.cream} center>{result.ticket.kind === 'rsvp' ? 'RSVP' : result.ticket.lines.map((l) => `${l.qty}× ${l.name}`).join(' · ')}</Txt>}
+          {!!result.name && <Txt v="h2" color={palette.cream} center>{result.name}</Txt>}
+          {result.status === 'ok' && !!result.kind && <Txt color={palette.cream} center>{result.kind === 'rsvp' ? 'RSVP' : (result.lines ?? []).map((l) => `${l.qty}× ${l.name}`).join(' · ')}</Txt>}
+          {result.offline && <Txt v="small" color={palette.cream} center>Saved offline. It syncs when you’re back online.</Txt>}
         </Animated.View>
       )}
     </View>

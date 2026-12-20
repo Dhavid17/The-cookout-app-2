@@ -80,3 +80,8 @@ export function shortClock(iso: string) {
 
 /** "0.6 mi", "12 mi" */
 export const mi = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)} mi`;
+
+/** What a guest really pays for one item: the price plus the service fee. Shown everywhere so there's no surprise at checkout. */
+export const allIn = (price: number) => (price === 0 ? 0 : Math.round((price + SERVICE_FEE) * 100) / 100);
+/** "$14.50" for a plate, "Free" for free. */
+export const moneyAllIn = (price: number) => money(allIn(price));

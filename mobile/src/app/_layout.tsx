@@ -12,6 +12,7 @@ import { TourProvider } from '@/components/Tour';
 import { PaymentsProvider } from '@/services/payments';
 import { enablePush, listenForTaps, setBadge } from '@/services/notifications';
 import { useApp } from '@/store/app';
+import { watchAccount } from '@/store/more';
 import { Toast } from '@/components/Toast';
 import { CrashReport } from '@/components/CrashReport';
 import { installJsErrorGuard, markAppMounted, record } from '@/services/crashLog';
@@ -26,6 +27,7 @@ function Shell() {
   const meId = useApp((s) => s.meId);
   const unread = useApp((s) => s.notifications.filter((n) => n.userId === s.meId && !n.read).length);
   useEffect(() => listenForTaps(), []);
+  useEffect(() => { watchAccount(); }, []);
   useEffect(() => {
     installJsErrorGuard(() => useApp.getState().showToast('Something went wrong there. Please try again.', 'error'));
     markAppMounted();

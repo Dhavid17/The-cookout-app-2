@@ -3,11 +3,16 @@ import { ScrollView, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import { Avatar, Button, Card, Divider, IconBtn, ListRow, Pill, Row, Screen, Segmented, Txt, tap } from '@/components/ui';
+import { useMore } from '@/store/more';
 import { useApp, useMe, PLAN_FEATURES } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
 
 export default function Me() {
   const me = useMe()!;
+  const friendList = useMore((st) => st.friends);
+  const friendCount = friendList.filter((f) => f.status === 'accepted' && !!me && f.members.includes(me.id)).length;
+  const friendReqs = friendList.filter((f) => f.status === 'pending' && f.to === me?.id).length;
+  const helping = useApp((st) => st.events.filter((e) => e.cohosts?.some((x) => x.uid === st.meId) && new Date(e.end).getTime() > Date.now() && e.status !== 'cancelled').length);
   const { c, isDark } = useTheme();
   const themePref = useApp((s) => s.themePref);
   const myShifts = useApp((s) => s.volunteerApps.filter((a) => a.userId === s.meId && (a.status === 'pending' || a.status === 'approved')).length);
@@ -53,6 +58,9 @@ export default function Me() {
           <Divider />
           <ListRow icon="heart-outline" title="Following" sub={`${me.following?.length ?? 0} host${me.following?.length === 1 ? '' : 's'} you follow`} onPress={() => router.push('/following')} />
           <Divider />
+          <ListRow icon="people-circle-outline" title="Friends" sub={friendReqs ? `${friendReqs} request${friendReqs === 1 ? '' : 's'} waiting` : `${friendCount} friend${friendCount === 1 ? '' : 's'} on Cookout`} onPress={() => router.push('/friends')} />
+          <Divider />
+          {helping > 0 && <><ListRow icon="qr-code-outline" title="Events I help with" sub={`${helping} event${helping === 1 ? '' : 's'} · scan tickets at the door`} onPress={() => router.push('/helping')} /><Divider /></>}
           <ListRow icon="notifications-outline" title="Notifications" onPress={() => router.push('/notifications')} />
           <Divider />
           <View style={{ paddingHorizontal: 14, paddingVertical: 10, gap: 10 }}>
@@ -79,6 +87,8 @@ export default function Me() {
               <ListRow icon="flame-outline" title="Host dashboard" sub="Your events, sales and guests" onPress={() => router.push(me.role === 'host' ? '/hostboard' : '/hosting')} />
               <Divider />
               <ListRow icon="add-circle-outline" title="Create an event" onPress={() => router.push('/hosting/create')} />
+              <Divider />
+              <ListRow icon="shield-checkmark-outline" title="Get verified" sub={me.idVerified ? `ID checked${me.badges?.length ? ` · ${me.badges.length} badge${me.badges.length === 1 ? '' : 's'}` : ''}` : 'ID check and food safety badges'} onPress={() => router.push('/trust')} />
               <Divider />
               <ListRow icon="diamond-outline" title="Plans" sub={`You’re on ${PLAN_FEATURES[me.plan].label}${me.trialEndsAt ? ' (free month)' : ''}`} onPress={() => router.push('/hosting/plans')} />
               <Divider />

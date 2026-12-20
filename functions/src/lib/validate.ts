@@ -19,6 +19,9 @@ export const httpsUrl = z.string().url().max(1000).refine((u) => u.startsWith('h
 export const CATEGORIES = ['Food', 'Music', 'Sports', 'Fundraiser', 'Food Truck', 'Community', 'Church'] as const;
 export const MOTIFS = ['sun', 'flame', 'stripes', 'dots', 'wave', 'checker'] as const;
 
+/** The nine major food allergens (FALCPA + sesame). */
+export const ALLERGENS = ['milk', 'eggs', 'fish', 'shellfish', 'tree-nuts', 'peanuts', 'wheat', 'soy', 'sesame'] as const;
+
 export const DIET_TAGS = ['vegan', 'vegetarian', 'halal', 'gluten-free', 'dairy-free', 'nut-free', 'spicy'] as const;
 
 export const saleItem = z.object({
@@ -30,6 +33,7 @@ export const saleItem = z.object({
   qty: z.number().int().min(1).max(10000),
   tags: z.array(z.enum(DIET_TAGS)).max(DIET_TAGS.length).optional(),
   allergens: text(0, 80).optional(),
+  allergenTags: z.array(z.enum(ALLERGENS)).max(ALLERGENS.length).optional(),
 });
 
 /** A pickup window. `taken` is never accepted from the client — the server keeps it. */

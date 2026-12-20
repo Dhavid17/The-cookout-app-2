@@ -57,7 +57,7 @@ const opening = new Map<string, Promise<unknown>>();
 export const remote = {
   // ---- own profile (fields the rules let the owner edit) ----
   async updateMe(patch: Partial<User>) {
-    const allowed: (keyof User)[] = ['name', 'avatarUri', 'bio', 'area', 'interests', 'notif', 'blocked', 'groupName'];
+    const allowed: (keyof User)[] = ['name', 'avatarUri', 'bio', 'area', 'interests', 'notif', 'blocked', 'groupName', 'sellerType', 'showGoing'];
     const clean: Record<string, unknown> = {};
     for (const k of allowed) if (k in patch) clean[k] = patch[k] ?? null;
     if (typeof clean.avatarUri === 'string' && !isRemote(clean.avatarUri)) clean.avatarUri = await uploadMedia(clean.avatarUri, 'avatars');
@@ -132,7 +132,7 @@ export const remote = {
     onProgress?.('Saving', 1);
     const items = (e.items ?? []).map((i) => ({
       id: i.id, name: i.name, kind: i.kind, price: Math.round(i.price * 100) / 100, qty: i.qty,
-      ...(i.description ? { description: i.description } : {}), ...(i.tags?.length ? { tags: i.tags } : {}), ...(i.allergens ? { allergens: i.allergens } : {}),
+      ...(i.description ? { description: i.description } : {}), ...(i.tags?.length ? { tags: i.tags } : {}), ...(i.allergens ? { allergens: i.allergens } : {}), ...(i.allergenTags?.length ? { allergenTags: i.allergenTags } : {}),
     }));
     const r = await api.saveEvent({
       ...(e.id ? { id: e.id } : {}),

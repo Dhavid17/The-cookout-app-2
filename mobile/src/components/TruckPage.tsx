@@ -9,7 +9,7 @@ import { DietChips, FollowButton } from './Extras';
 import { Txt } from './ui';
 import { isTruckOut, useApp, useMe } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
-import { mi, miles, money, platesLeft, shortClock, sinceWords } from '@/lib/format';
+import { mi, miles, money, platesLeft, shortClock, sinceWords, allIn } from '@/lib/format';
 import { currentPosition } from '@/services/location';
 import { openDirections } from '@/services/directions';
 import { DEFAULT_CENTER } from '@/data/seed';
@@ -38,7 +38,7 @@ export function TruckPage({ e, host, saved, toggleSave, share }: { e: CookoutEve
     : ended ? 'Done for the day' : `Opens ${shortClock(e.start)}`;
   const day = isSameDay(new Date(e.start), new Date(now)) ? 'Today' : format(new Date(e.start), 'EEE, MMM d');
   const main = e.items[0];
-  const lede = main ? `${main.name.replace(/^\d+\s*/, '').replace(/^./, (x) => x.toUpperCase())}${/s$/i.test(main.name) ? '' : 's'} from ${money(main.price)}.` : '';
+  const lede = main ? `${main.name.replace(/^\d+\s*/, '').replace(/^./, (x) => x.toUpperCase())}${/s$/i.test(main.name) ? '' : 's'} from ${money(allIn(main.price))}.` : '';
   const mapH = Math.round(Math.min(width * 1.05, 440));
   const center = { lat: (spot.lat * 2 + pos.lat) / 3, lng: (spot.lng * 2 + pos.lng) / 3 };
   const span = fitSpan(center, [spot, pos], mapH / width, 0.9);
@@ -88,7 +88,7 @@ export function TruckPage({ e, host, saved, toggleSave, share }: { e: CookoutEve
                     {!!i.description && <Body color={P.muted} size={14}>{i.description}</Body>}
                     <DietChips item={i} small />
                   </View>
-                  <Body color={P.ink} bold size={16}>{money(i.price)}</Body>
+                  <Body color={P.ink} bold size={16}>{money(allIn(i.price))}</Body>
                 </View>
               ))}
               {!isOwner && !ended && platesLeft(e) > 0 && <Pill kind="outline" ink={P.ink} title="Order ahead" icon="restaurant-outline" onPress={() => router.push(`/checkout/${e.id}`)} />}

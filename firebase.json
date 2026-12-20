@@ -43,6 +43,27 @@
           }
         },
         {
+          "source": "/e/**",
+          "function": {
+            "functionId": "eventPage",
+            "region": "us-central1"
+          }
+        },
+        {
+          "source": "/.well-known/assetlinks.json",
+          "function": {
+            "functionId": "assetLinks",
+            "region": "us-central1"
+          }
+        },
+        {
+          "source": "/api/pass",
+          "function": {
+            "functionId": "applePass",
+            "region": "us-central1"
+          }
+        },
+        {
           "source": "**",
           "destination": "/index.html"
         }

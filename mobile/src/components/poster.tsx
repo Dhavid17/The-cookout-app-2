@@ -1,3 +1,4 @@
+import { allIn, money } from '@/lib/format';
 /**
  * The Cookout look: calm white pages (warm night in dark mode), one Cookout pink for actions and pins, Big
  * Shoulders headlines and numbers, full-colour food photos, a light street map with lettered pins, and the round
@@ -344,7 +345,7 @@ export function OnTopCard({ event, width, onPress, stamp = true }: { event: Cook
   const d = new Date(event.start);
   const going = event.rsvps.length + event.items.reduce((a, i) => a + i.sold, 0);
   const lo = event.isFree || event.items.length === 0 ? 0 : Math.min(...event.items.map((i) => i.price));
-  const price = lo === 0 ? 'Free' : `$${lo % 1 ? lo.toFixed(2) : lo}`;
+  const price = lo === 0 ? 'Free' : money(allIn(lo));
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={`${event.title}, on top`}
       style={({ pressed }) => ({ width, height: h, borderRadius: 26, overflow: 'hidden', backgroundColor: POSTER.ink, transform: [{ scale: pressed ? 0.985 : 1 }] })}>

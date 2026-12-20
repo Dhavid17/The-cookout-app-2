@@ -38,8 +38,25 @@ export type User = {
   hostReviewCount?: number;
   /** Answers from the last volunteer form, so the next one is filled in already. Private to the user. */
   volunteerProfile?: VolunteerProfile;
+  /** Passed a Stripe Identity check (photo ID + selfie). Set only by the server. */
+  idVerified?: boolean;
+  /** Documents an admin checked: cottage food registration, food handler card, truck permit, kitchen licence. */
+  badges?: Badge[];
+  /** How the host sells food, which decides which documents apply. */
+  sellerType?: SellerType;
+  /** Friends can see which events you're going to. On unless turned off. */
+  showGoing?: boolean;
   joinedAt: string;
 };
+
+export type Badge = 'cottage' | 'handler' | 'truck' | 'kitchen';
+export type SellerType = 'cottage' | 'licensed' | 'truck' | 'caterer' | 'none';
+export const ALLERGENS = ['milk', 'eggs', 'fish', 'shellfish', 'tree-nuts', 'peanuts', 'wheat', 'soy', 'sesame'] as const;
+export type Allergen = (typeof ALLERGENS)[number];
+export type CohostRole = 'manager' | 'door';
+export type Cohost = { uid: string; role: CohostRole; name?: string };
+export type Friendship = { id: string; members: string[]; from: string; to: string; status: 'pending' | 'accepted'; createdAt: string };
+export type Credential = { uid: string; kind: Badge; docUri: string; number?: string; issuer?: string; expires?: string; status: 'pending' | 'approved' | 'rejected'; note?: string; submittedAt: string };
 
 // ---------- volunteers ----------
 export const VOLUNTEER_SKILLS = ['Cooking & food prep', 'Serving', 'Setup & teardown', 'Cleanup', 'Greeting & check-in', 'Kids area', 'Parking & traffic', 'First aid', 'Education', 'Awareness', 'Photos & social media', 'Sound & music'] as const;
@@ -134,6 +151,8 @@ export type SaleItem = {
   tags?: DietTag[];
   /** Free text, e.g. "Contains peanuts, shellfish". */
   allergens?: string;
+  /** Which of the nine major allergens the dish contains. */
+  allergenTags?: Allergen[];
 };
 
 export const DIET_TAGS = ['vegan', 'vegetarian', 'halal', 'gluten-free', 'dairy-free', 'nut-free', 'spicy'] as const;
@@ -178,6 +197,8 @@ export type CookoutEvent = {
   volunteerRoles: VolunteerRole[];
   /** Booked professionals working this event. */
   team?: TeamMember[];
+  /** People helping run this event: managers can edit, door helpers can scan tickets. */
+  cohosts?: Cohost[];
   rsvps: string[];
   /** Optional pickup windows (plate sales). Empty = no slots, pick up any time. */
   pickupSlots?: PickupSlot[];

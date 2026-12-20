@@ -314,3 +314,43 @@ describe('admin console data', () => {
     }
   });
 });
+
+describe('co-hosts, friends and badges', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'events/team'), { hostId: 'bob', status: 'pending', title: 'Team draft', cohosts: [{ uid: 'carol', role: 'door' }], cohostIds: ['carol'] });
+      await setDoc(doc(db, 'friends/alice__carol'), { members: ['alice', 'carol'], from: 'alice', to: 'carol', status: 'accepted' });
+      await setDoc(doc(db, 'users/alice/friendsGoing/live'), { eventId: 'live', uids: ['carol'] });
+      await setDoc(doc(db, 'credentials/bob_cottage'), { uid: 'bob', kind: 'cottage', status: 'pending', docUri: 'https://firebasestorage.googleapis.com/x' });
+    });
+  });
+  it('co-hosts can read an event that is not public yet; others cannot', async () => {
+    await assertSucceeds(getDoc(doc(as('carol'), 'events/team')));
+    await assertFails(getDoc(doc(as('alice'), 'events/team')));
+    await assertFails(updateDoc(doc(as('carol'), 'events/team'), { title: 'x' }));
+  });
+  it('friendships: members read, nobody writes directly', async () => {
+    await assertSucceeds(getDoc(doc(as('alice'), 'friends/alice__carol')));
+    await assertFails(getDoc(doc(as('bob'), 'friends/alice__carol')));
+    await assertFails(setDoc(doc(as('bob'), 'friends/alice__bob'), { members: ['alice', 'bob'], status: 'accepted' }));
+    await assertSucceeds(getDocs(query(collection(as('alice'), 'friends'), where('members', 'array-contains', 'alice'), where('status', '==', 'accepted'))));
+  });
+  it('friends going is private to its owner', async () => {
+    await assertSucceeds(getDoc(doc(as('alice'), 'users/alice/friendsGoing/live')));
+    await assertFails(getDoc(doc(as('carol'), 'users/alice/friendsGoing/live')));
+    await assertFails(setDoc(doc(as('alice'), 'users/alice/friendsGoing/fake'), { uids: ['x'] }));
+  });
+  it('credentials: owner and admins only, and badges cannot be self-granted', async () => {
+    await assertSucceeds(getDoc(doc(as('bob'), 'credentials/bob_cottage')));
+    await assertSucceeds(getDoc(doc(admin(), 'credentials/bob_cottage')));
+    await assertFails(getDoc(doc(as('alice'), 'credentials/bob_cottage')));
+    await assertFails(updateDoc(doc(as('bob'), 'credentials/bob_cottage'), { status: 'approved' }));
+    await assertFails(updateDoc(doc(as('bob'), 'users/bob'), { badges: ['cottage'] }));
+    await assertFails(updateDoc(doc(as('bob'), 'users/bob'), { idVerified: true }));
+  });
+  it('seller type and "show where I’m going" are the user’s own settings', async () => {
+    await assertSucceeds(updateDoc(doc(as('bob'), 'users/bob'), { name: 'Bob', sellerType: 'cottage', showGoing: false }));
+    await assertFails(updateDoc(doc(as('bob'), 'users/bob'), { name: 'Bob', sellerType: 'restaurant-chain' }));
+  });
+});

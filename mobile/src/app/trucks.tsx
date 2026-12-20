@@ -7,7 +7,7 @@ import { Body, DuoPhoto, Headline, Kicker, Pill, POSTER, PosterBar, RoundIcon, S
 import { Sheet } from '@/components/Sheet';
 import { useTheme } from '@/theme/ThemeProvider';
 import { isTruckLaterToday, isTruckOut, useApp, useMe } from '@/store/app';
-import { lowestPrice, mi, miles, shortClock, sinceWords } from '@/lib/format';
+import { lowestPrice, mi, miles, shortClock, sinceWords, allIn, money } from '@/lib/format';
 import { currentPosition } from '@/services/location';
 import { openDirections } from '@/services/directions';
 import { DEFAULT_CENTER } from '@/data/seed';
@@ -19,7 +19,7 @@ const firstItem = (e: CookoutEvent) => {
   const i = [...e.items].sort((a, b) => a.price - b.price)[0];
   if (!i) return e.isFree ? 'Free' : '';
   const word = i.name.split(/\s+/).find((w) => !/^\d|^(\+|&|and|the|a)$/i.test(w)) ?? i.name;
-  return `${word.charAt(0).toUpperCase()}${word.slice(1).toLowerCase()} $${lowestPrice(e)}`;
+  return `${word.charAt(0).toUpperCase()}${word.slice(1).toLowerCase()} ${money(allIn(lowestPrice(e)))}`;
 };
 
 /** Trucks out now: every food truck sharing its spot, nearest first, on the street map. */

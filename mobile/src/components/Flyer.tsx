@@ -4,7 +4,7 @@ import Svg, { Circle, Defs, G, Path, Pattern, Rect } from 'react-native-svg';
 import { Image } from 'expo-image';
 import { format } from 'date-fns';
 import { flyerPalettes, fonts, type FlyerMotif } from '@/theme/tokens';
-import { lowestPrice, money } from '@/lib/format';
+import { lowestPrice, money, allIn } from '@/lib/format';
 import type { CookoutEvent } from '@/data/types';
 
 /** Background art for a flyer. Pure vector so every poster is crisp and unique without stock photos. */
@@ -116,7 +116,7 @@ export function Flyer({ event, width, height, hostName, compact, insetTop = 0 }:
             {format(d, 'h:mm a')} · {event.venue.name || 'Venue TBA'}{hostName && !compact ? `\nHosted by ${hostName}` : ''}
           </Text>
           <View style={{ backgroundColor: p.ink, paddingHorizontal: compact ? 8 : 12, paddingVertical: compact ? 4 : 7, borderRadius: 999, transform: [{ rotate: '3deg' }] }}>
-            <Text style={{ fontFamily: fonts.display, fontSize: compact ? 12 : 16, color: p.bg }}>{price === 0 ? 'FREE' : `FROM ${money(price)}`}</Text>
+            <Text style={{ fontFamily: fonts.display, fontSize: compact ? 12 : 16, color: p.bg }}>{price === 0 ? 'FREE' : `FROM ${money(allIn(price))}`}</Text>
           </View>
         </View>
       </View>

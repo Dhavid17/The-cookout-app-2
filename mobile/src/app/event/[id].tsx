@@ -14,11 +14,14 @@ import { useSaved } from '@/components/EventBits';
 import { useApp, useEvent, useMe, useUser } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
 import { palette } from '@/theme/tokens';
-import { fullDate, money, platesLeft, relTime, timeRange, ago } from '@/lib/format';
+import { fullDate, money, platesLeft, relTime, timeRange, ago, allIn } from '@/lib/format';
 import { directionsUrl } from '@/services/location';
 import { addToCalendar } from '@/services/calendar';
 import { DietChips, FollowButton, PromoVideo, SlotPicker } from '@/components/Extras';
 import { TruckPage } from '@/components/TruckPage';
+import { FriendsGoing, TrustBadges } from '@/components/Trust';
+import { Sheet } from '@/components/Sheet';
+import { useFriendIds, useFriendsGoing, useMore } from '@/store/more';
 
 export default function EventPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -36,6 +39,10 @@ export default function EventPage() {
   const users = useApp((s) => s.users);
   const [askOpen, setAskOpen] = useState(false);
   const [note, setNote] = useState('');
+  const friendsGoing = useFriendsGoing(id);
+  const friendIds = useFriendIds();
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
 
   const y = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({ onScroll: (ev) => { y.value = ev.contentOffset.y; } });
@@ -69,7 +76,7 @@ export default function EventPage() {
     if (r === 'saved') tap('success');
   };
 
-  const share = () => Share.share({ message: `${e.title} — ${fullDate(e.start)}, ${timeRange(e.start, e.end)} at ${e.venue.name}. Find it on The Cookout App: https://the-cookout-92ffe.web.app/e/${e.id}` });
+  const share = () => Share.share({ message: `${e.title} — ${fullDate(e.start)}, ${timeRange(e.start, e.end)} at ${e.venue.name}. Find it on The Cookout App: https://the-cookout-92ffe.web.app/e/${e.id}?ref=share` });
 
   // Food trucks get the live "where it is now" page (private ones still go through Ask to come first).
   if (e.category === 'Food Truck' && !gated && e.status !== 'cancelled') return <TruckPage e={e} host={host} saved={saved} toggleSave={toggleSave} share={share} />;
@@ -131,11 +138,21 @@ export default function EventPage() {
               <Txt v="label" muted>Hosted by</Txt>
               <Txt v="h3">{host.groupName ?? host.name}</Txt>
               {reviews.length > 0 && <Row gap={6}><Stars value={avg} size={12} /><Txt v="small" muted>{avg.toFixed(1)} · {reviews.length} reviews</Txt></Row>}
+              <View style={{ marginTop: 6 }}><TrustBadges user={host} compact /></View>
             </View>
             {!isOwner && <FollowButton hostId={host.id} />}
           </PressableScale>
           {!isOwner && (
             <Button small kind="secondary" title={`Message ${host.groupName ?? host.name}`} icon="chatbubble-outline" onPress={() => router.push(`/chat/${useApp.getState().openThread(host.id)}`)} />
+          )}
+
+          {(friendsGoing.length > 0 || (friendIds.length > 0 && !e.isPrivate && e.status === 'approved')) && (
+            <Card style={{ gap: 10 }}>
+              <FriendsGoing friends={friendsGoing} />
+              {friendIds.length > 0 && !e.isPrivate && e.status === 'approved' && (
+                <Button small kind="secondary" title="Invite friends" icon="paper-plane-outline" onPress={() => { setPicked([]); setInviteOpen(true); }} />
+              )}
+            </Card>
           )}
 
           {!!e.videoUri && <PromoVideo uri={e.videoUri} />}
@@ -179,7 +196,7 @@ export default function EventPage() {
                           <Txt v="h3">{it.name}</Txt>
                           {!!it.description && <Txt v="small" muted>{it.description}</Txt>}
                         </View>
-                        <Txt v="h2">{money(it.price)}</Txt>
+                        <View style={{ alignItems: 'flex-end' }}><Txt v="h2">{money(allIn(it.price))}</Txt><Txt v="small" muted>incl. fees</Txt></View>
                       </Row>
                       <Row gap={10}>
                         <View style={{ flex: 1, height: 6, backgroundColor: c.surfaceAlt, borderRadius: 3, overflow: 'hidden' }}>
@@ -192,7 +209,7 @@ export default function EventPage() {
                   );
                 })}
               </Card>
-              <Txt v="small" muted>A $2.50 service fee per plate or ticket is added at checkout.</Txt>
+              <Txt v="small" muted>Prices include the $2.50 service fee. What you see is what you pay.</Txt>
             </View>
           )}
 
@@ -274,6 +291,22 @@ export default function EventPage() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      <Sheet visible={inviteOpen} onClose={() => setInviteOpen(false)} title="Invite friends" sub={e.title}>
+        {friendIds.map((fid) => {
+          const f = users.find((u) => u.id === fid);
+          const on = picked.includes(fid);
+          const going = friendsGoing.some((g) => g.id === fid);
+          return (
+            <Pressable key={fid} disabled={going} onPress={() => setPicked(on ? picked.filter((x) => x !== fid) : [...picked, fid])} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: going }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, opacity: going ? 0.5 : 1 }}>
+              <Avatar name={f?.name ?? 'Friend'} uri={f?.avatarUri} size={40} />
+              <Txt v="bodyStrong" style={{ flex: 1 }}>{f?.name ?? 'Friend'}</Txt>
+              {going ? <Txt v="small" muted>Going</Txt> : <Ionicons name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? c.accent : c.muted} />}
+            </Pressable>
+          );
+        })}
+        <Button title={picked.length ? `Send to ${picked.length}` : 'Pick friends'} disabled={!picked.length} icon="paper-plane-outline" onPress={async () => { await useMore.getState().inviteFriends(e.id, picked); setInviteOpen(false); }} />
+      </Sheet>
     </View>
   );
 }

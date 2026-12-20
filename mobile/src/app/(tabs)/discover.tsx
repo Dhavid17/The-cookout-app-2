@@ -17,7 +17,7 @@ import { hostStats, rankEvents, rankScore } from '@/lib/ranking';
 import { fonts } from '@/theme/tokens';
 import { knownPosition } from '@/services/location';
 import { useTheme } from '@/theme/ThemeProvider';
-import { dayLabel, isThisWeekend, lowestPrice, mi, miles, platesLeft, shortClock, timeRange } from '@/lib/format';
+import { dayLabel, isThisWeekend, lowestPrice, mi, miles, platesLeft, shortClock, timeRange, allIn } from '@/lib/format';
 import type { CookoutEvent } from '@/data/types';
 
 type Filter = 'weekend' | 'free' | 'trucks' | 'fundraisers';
@@ -100,7 +100,7 @@ export default function Discover() {
   const toggleFilter = (k: Filter) => { setIdx(0); setFilters(filters.includes(k) ? filters.filter((x) => x !== k) : [...filters, k]); };
   const priceLabel = (e: CookoutEvent) => {
     if (e.isFree || e.items.length === 0) return 'Free';
-    const prices = e.items.map((x) => x.price);
+    const prices = e.items.map((x) => allIn(x.price));
     const lo = Math.min(...prices);
     return `$${lo % 1 ? lo.toFixed(2) : lo}${Math.max(...prices) > lo ? '+' : ''}`;
   };

@@ -14,7 +14,7 @@ import { FREE_EVENT_LIMIT, freeEventsUsed, needsUpgradeForNewEvent } from '@/lib
 import { useTheme } from '@/theme/ThemeProvider';
 import { flyerPalettes, fonts, palette, type FlyerMotif } from '@/theme/tokens';
 import { CATEGORIES, DIET_LABEL, DIET_TAGS, type Category, type CookoutEvent, type PickupSlot, type SaleItem } from '@/data/types';
-import { PromoVideo } from '@/components/Extras';
+import { PromoVideo, AllergenPicker } from '@/components/Extras';
 import { currentPosition } from '@/services/location';
 import { DEFAULT_CENTER } from '@/data/seed';
 import { clock, uid } from '@/lib/format';
@@ -289,9 +289,10 @@ export default function CreateEvent() {
                                   return <Chip key={d} label={DIET_LABEL[d]} active={on} onPress={() => setItems(items.map((x) => (x.id === it.id ? { ...x, tags: on ? (x.tags ?? []).filter((t) => t !== d) : [...(x.tags ?? []), d] } : x)))} />;
                                 })}
                               </Row>
-                              <Field value={it.allergens ?? ''} onChangeText={(t) => setItems(items.map((x) => (x.id === it.id ? { ...x, allergens: t } : x)))} placeholder="Allergens, e.g. peanuts, shellfish, milk (optional)" maxLength={80} />
+                              <AllergenPicker value={it.allergenTags ?? []} onChange={(v) => setItems(items.map((x) => (x.id === it.id ? { ...x, allergenTags: v } : x)))} />
+                              <Field value={it.allergens ?? ''} onChangeText={(t) => setItems(items.map((x) => (x.id === it.id ? { ...x, allergens: t } : x)))} placeholder="Anything else, e.g. cooked in peanut oil (optional)" maxLength={80} />
                               {it.sold > 0 && <Pill tone="soft" label={`${it.sold} already sold`} />}
-                              {k === 0 && <Txt v="small" muted>Guests pay a $2.50 service fee on top. You keep your full price.</Txt>}
+                              {k === 0 && <Txt v="small" muted>Guests see your price plus the $2.50 service fee as one number. You keep your full price.</Txt>}
                             </Card>
                           </Animated.View>
                         ))}
