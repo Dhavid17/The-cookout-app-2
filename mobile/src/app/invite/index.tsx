@@ -8,7 +8,7 @@ import { money } from '@/lib/format';
 export default function Invite() {
   const me = useMe();
   if (!me) return null;
-  const link = `thecookout://invite/${me.id}`;
+  const link = `https://the-cookout-92ffe.web.app/i/${me.id}`;
   const credits = me.feeCredits ?? 0;
   return (
     <Screen>
@@ -22,7 +22,7 @@ export default function Invite() {
           <Card style={{ flex: 1, alignItems: 'center' }}><Txt v="h1">{credits}</Txt><Txt v="small" muted>Free fees waiting</Txt></Card>
           <Card style={{ flex: 1, alignItems: 'center' }}><Txt v="h1">{me.referrals ?? 0}</Txt><Txt v="small" muted>Friends who came</Txt></Card>
         </Row>
-        <Button title="Share my link" icon="share-outline" onPress={() => Share.share({ message: `Come find plates and cookouts near us on Cookout. Open this after you install it and we both get a fee off: ${link}` })} />
+        <Button title="Share my link" icon="share-outline" onPress={() => Share.share({ message: `Come find plates and cookouts near us on Cookout. When you buy your first plate we both get a fee off: ${link}` })} />
         <Txt v="small" muted center>Works for new accounts in their first week. One reward per friend.</Txt>
       </ScrollView>
     </Screen>

@@ -50,9 +50,30 @@
           }
         },
         {
+          "source": "/g/**",
+          "function": {
+            "functionId": "linkPage",
+            "region": "us-central1"
+          }
+        },
+        {
+          "source": "/i/**",
+          "function": {
+            "functionId": "linkPage",
+            "region": "us-central1"
+          }
+        },
+        {
           "source": "/.well-known/assetlinks.json",
           "function": {
             "functionId": "assetLinks",
+            "region": "us-central1"
+          }
+        },
+        {
+          "source": "/.well-known/apple-app-site-association",
+          "function": {
+            "functionId": "appleSiteAssociation",
             "region": "us-central1"
           }
         },

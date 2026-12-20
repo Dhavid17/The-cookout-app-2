@@ -9,6 +9,7 @@ import { onRequest } from 'firebase-functions/v2/https';
 import { defineString } from 'firebase-functions/params';
 import { db } from '../lib/core';
 import { allInFrom } from '../lib/plans';
+import { APPLE_TEAM_ID } from './wallet';
 
 /** SHA-256 fingerprint(s) of the Android signing key, comma separated, for App Links verification. */
 const ANDROID_CERT_SHA256 = defineString('ANDROID_CERT_SHA256', { default: '' });
@@ -81,4 +82,41 @@ export const assetLinks = onRequest({ cors: false }, (_req, res) => {
     relation: ['delegate_permission/common.handle_all_urls'],
     target: { namespace: 'android_app', package_name: 'com.thecookout.app.preview', sha256_cert_fingerprints: fps },
   }] : []);
+});
+
+/** Group order links (/g/<id>) and invite links (/i/<user id>): a small page with "Open in Cookout". */
+export const linkPage = onRequest({ cors: false, maxInstances: 10 }, async (req, res) => {
+  res.set('Cache-Control', 'public, max-age=60');
+  const g = req.path.match(/^\/g\/([A-Za-z0-9]{6,20})\/?$/);
+  const i = req.path.match(/^\/i\/([A-Za-z0-9_-]{1,64})\/?$/);
+  const get = `<a class="btn ghost" href="${esc(APP_DOWNLOAD_URL.value())}">Get the app</a>`;
+  if (g) {
+    const grp = (await db.doc(`groups/${g[1]}`).get()).data();
+    const ev = grp ? (await db.doc(`events/${grp.eventId}`).get()).data() : undefined;
+    if (!grp || !ev || ev.status !== 'approved') { res.status(404).send(page('Cookout', '<div class="k">Cookout</div><h1>This group link has expired</h1>' + get)); return; }
+    const owner = (await db.doc(`profiles/${grp.ownerId}`).get()).get('name') ?? 'A friend';
+    const title = `Join ${String(owner).split(' ')[0]}’s group order`;
+    const meta = `<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(`${ev.title}. Everyone pays for their own plates and picks up together.`)}">`;
+    res.status(200).send(page(title, `<div class="k">Group order</div><h1>${esc(title)}</h1><p>${esc(ev.title)}</p><p>Everyone pays for their own plates with their own card, and you pick up together.</p>
+<a class="btn primary" href="thecookout://group/${esc(g[1])}">Open in Cookout</a>${get}`, meta));
+    return;
+  }
+  if (i) {
+    const who = (await db.doc(`profiles/${i[1]}`).get()).get('name');
+    if (!who) { res.status(404).send(page('Cookout', '<div class="k">Cookout</div><h1>Find cookouts near you</h1>' + get)); return; }
+    const first = String(who).split(' ')[0];
+    const title = `${first} invited you to Cookout`;
+    const meta = `<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="Plates, food trucks and cookouts near you. Your first service fee is on us.">`;
+    res.status(200).send(page(title, `<div class="k">Invite</div><h1>${esc(title)}</h1><p>Plates, food trucks and cookouts near you. Install the app, then open this link again: when you buy your first plate, you and ${esc(first)} both get a service fee free.</p>
+<a class="btn primary" href="thecookout://invite/${esc(i[1])}">Open in Cookout</a>${get}`, meta));
+    return;
+  }
+  res.status(404).send(page('Not found', '<h1>Not found</h1>'));
+});
+
+/** iPhone universal links: lets https://<site>/e/, /g/ and /i/ links open straight in the installed app. */
+export const appleSiteAssociation = onRequest({ cors: false }, (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=3600').set('Content-Type', 'application/json');
+  const team = APPLE_TEAM_ID.value();
+  res.send(JSON.stringify({ applinks: { apps: [], details: team ? [{ appIDs: [`${team}.com.thecookout.app`], components: [{ '/': '/e/*' }, { '/': '/g/*' }, { '/': '/i/*' }] }] : [] } }));
 });

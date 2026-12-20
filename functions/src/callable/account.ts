@@ -1,7 +1,7 @@
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { z } from 'zod';
 import { addDays } from '../lib/time';
-import { auth, db, nowIso, storage } from '../lib/core';
+import { auth, db, FieldValue, nowIso, storage } from '../lib/core';
 import { requireRecentLogin, requireUser } from '../lib/guards';
 import { notify } from '../lib/notify';
 import { rateLimit } from '../lib/rateLimit';
@@ -89,7 +89,20 @@ export const deleteAccount = onCall({ ...opts, secrets: [STRIPE_SECRET_KEY], tim
     del(db.collection('notifications').where('userId', '==', uid)),
     del(db.collection('reviews').where('userId', '==', uid)),
     del(db.collection('requests').where('userId', '==', uid)),
+    // Newer features: friends, loyalty cards, host documents, catering requests.
+    del(db.collection('friends').where('members', 'array-contains', uid)),
+    del(db.collection('loyalty').where('uid', '==', uid)),
+    del(db.collection('loyalty').where('hostId', '==', uid)),
+    del(db.collection('credentials').where('uid', '==', uid)),
+    del(db.collection('catering').where('uid', '==', uid)),
   ]);
+  // Leave group orders.
+  (await db.collection('groups').where('members', 'array-contains', uid).get()).docs.forEach((g) => writer.update(g.ref, { members: FieldValue.arrayRemove(uid) }));
+  // Off co-host teams.
+  (await db.collection('events').where('cohostIds', 'array-contains', uid).get()).docs.forEach((e) => {
+    const list = ((e.get('cohosts') ?? []) as { uid: string }[]).filter((x) => x.uid !== uid);
+    writer.update(e.ref, { cohosts: list, cohostIds: list.map((x) => x.uid) });
+  });
   // Anonymise their tickets (hosts keep sales totals) rather than deleting financial records.
   (await db.collection('tickets').where('userId', '==', uid).get()).docs.forEach((d) => writer.update(d.ref, { userId: 'deleted', code: `DELETED-${d.id}` }));
   // Leave threads: remove messages they wrote.
@@ -101,7 +114,7 @@ export const deleteAccount = onCall({ ...opts, secrets: [STRIPE_SECRET_KEY], tim
   await db.doc(`profiles/${uid}`).delete();
   try {
     const bucket = storage().bucket();
-    await Promise.all([bucket.deleteFiles({ prefix: `avatars/${uid}/` }), bucket.deleteFiles({ prefix: `covers/${uid}/` })]);
+    await Promise.all(['avatars', 'covers', 'videos', 'pros', 'credentials'].map((f) => bucket.deleteFiles({ prefix: `${f}/${uid}/` })));
   } catch (err) {
     log.warn('storage cleanup failed', { uid, err: String(err) });
   }

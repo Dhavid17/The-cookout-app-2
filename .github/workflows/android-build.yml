@@ -240,3 +240,40 @@ jobs:
         with:
           files: out/*
           generate_release_notes: true
+
+  play:
+    name: Upload to Google Play (internal testing)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: apk
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the Play upload key is set
+        id: key
+        env:
+          J: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$J" ]; then
+            echo "::notice::No PLAY_SERVICE_ACCOUNT_JSON secret, so the signed .aab is in the release for you to upload by hand in Play Console."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        if: steps.key.outputs.ok == 'true'
+        with: { name: the-cookout-app-android, path: out }
+      - name: Find the signed bundle
+        if: steps.key.outputs.ok == 'true'
+        id: aab
+        run: |
+          F=$(ls out/*.aab 2>/dev/null | head -1)
+          if [ -z "$F" ]; then echo "::error::No signed .aab. Add the ANDROID_KEYSTORE_* secrets so the bundle is signed with your upload key."; exit 1; fi
+          echo "file=$F" >> "$GITHUB_OUTPUT"
+      - uses: r0adkll/upload-google-play@v1
+        if: steps.key.outputs.ok == 'true'
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.thecookout.app
+          releaseFiles: ${{ steps.aab.outputs.file }}
+          track: internal
+          status: draft
+          whatsNewDirectory: docs/store/whatsnew

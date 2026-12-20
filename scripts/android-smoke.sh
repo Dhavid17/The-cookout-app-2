@@ -77,7 +77,7 @@ for s in discover search tickets inbox me notifications saved following trucks "
          "checkout/e_oxtail" "hosts/u_dee" my-tickets settings settings/profile settings/help report \
          "volunteer/e_oxtail?role=vo2" volunteering pros "pros/u_kool" pros/edit pros/bookings \
          friends trust "e/e_oxtail" "ticket/t_past" settings/texts "checkout/e_tacos" "hosts/u_smoke" \
-         invite catering catering/new "catering/cat_1" areas "area/West%20End" "album/e_past" "invite/u_kool"; do
+         invite catering catering/new "catering/cat_1" areas "area/West%20End" "album/e_past" "invite/u_kool" "g/nogroup12" "i/u_kool"; do
   open_link "$s" 5
 done
 adb shell input keyevent KEYCODE_BACK; check "back button" 3

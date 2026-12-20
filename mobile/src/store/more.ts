@@ -82,8 +82,8 @@ type MoreActions = {
   leaveGroup: (groupId: string) => Promise<void>;
   logView: (eventId: string, ref?: string) => void;
   insights: (eventId: string) => Promise<Insights | null>;
-  startPhoneVerify: (phone: string) => Promise<boolean>;
-  confirmPhone: (phone: string, code: string) => Promise<boolean>;
+  startPhoneVerify: (phone: string, channel?: 'sms' | 'whatsapp') => Promise<boolean>;
+  confirmPhone: (phone: string, code: string, channel?: 'sms' | 'whatsapp') => Promise<boolean>;
   setSmsReminders: (on: boolean) => Promise<void>;
 };
 
@@ -439,17 +439,17 @@ export const useMore = createWithEqualityFn<MoreState & MoreActions>()(
         };
       },
 
-      startPhoneVerify: async (phone) => {
+      startPhoneVerify: async (phone, channel = 'sms') => {
         if (!/^\+[1-9]\d{7,14}$/.test(phone)) { toast('Use the full number with country code, like +15551234567', 'error'); return false; }
         if (!LIVE) { toast('Demo: your code is 123456'); return true; }
-        try { await api2.startPhoneVerify({ phone }); toast('Code sent'); return true; } catch (e) { toast(friendlyError(e), 'error'); return false; }
+        try { await api2.startPhoneVerify({ phone, channel }); toast('Code sent'); return true; } catch (e) { toast(friendlyError(e), 'error'); return false; }
       },
 
-      confirmPhone: async (phone, code) => {
-        if (LIVE) { try { await api2.confirmPhone({ phone, code }); } catch (e) { toast(friendlyError(e), 'error'); return false; } }
+      confirmPhone: async (phone, code, channel = 'sms') => {
+        if (LIVE) { try { await api2.confirmPhone({ phone, code, channel }); } catch (e) { toast(friendlyError(e), 'error'); return false; } }
         else if (code !== '123456') { toast('That code didn’t match.', 'error'); return false; }
         const me = meId();
-        useApp.setState((s) => ({ users: s.users.map((u) => (u.id === me ? { ...u, smsReminders: true, phoneLast4: phone.slice(-4) } : u)) }));
+        useApp.setState((s) => ({ users: s.users.map((u) => (u.id === me ? { ...u, smsReminders: true, smsChannel: channel, phoneLast4: phone.slice(-4) } : u)) }));
         toast('Texts are on');
         return true;
       },

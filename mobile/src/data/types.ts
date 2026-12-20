@@ -48,6 +48,8 @@ export type User = {
   loyalty?: { every: number } | null;
   /** Text reminders the day before and 2 hours before (number confirmed by code). */
   smsReminders?: boolean;
+  /** Where reminders go: a normal text or WhatsApp. */
+  smsChannel?: 'sms' | 'whatsapp';
   phoneLast4?: string;
   /** Bring-a-friend: free service fees waiting to be used, and how many friends came through. */
   feeCredits?: number;

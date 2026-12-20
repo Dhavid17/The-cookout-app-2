@@ -1,0 +1,98 @@
+name: Deploy backend
+
+# Deploys the Firebase backend: Cloud Functions, Firestore rules and indexes, Storage rules,
+# the web app (share pages and the web version) and the Admin Console.
+#
+#   • Actions tab → "Deploy backend" → "Run workflow" (choose what to deploy).
+#   • Or push a tag like v2.1.0 → everything is deployed.
+#
+# Needs one repository secret (Settings → Secrets and variables → Actions):
+#   FIREBASE_SERVICE_ACCOUNT → the JSON key of a Google service account with the "Firebase Admin" and
+#     "Cloud Functions Admin", "Service Account User", "Secret Manager Viewer" and "Cloud Scheduler Admin" roles
+#     (Google Cloud console → IAM → Service accounts → Create → Keys → Add key → JSON).
+# Optional, for the live web app: EXPO_PUBLIC_FIREBASE_API_KEY, EXPO_PUBLIC_FIREBASE_APP_ID, EXPO_PUBLIC_FIREBASE_SENDER_ID,
+#   EXPO_PUBLIC_STRIPE_KEY (the same ones the Android build uses).
+# Optional FUNCTIONS_ENV → the filled-in contents of functions/.env.example (wallet issuer ids, Twilio ids, signing
+#   fingerprint). Not secret, but kept out of the repo. Real secrets are set once with scripts/set-secrets.sh.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'What to deploy'
+        type: choice
+        default: 'everything'
+        options: ['everything', 'functions', 'rules', 'web', 'admin']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Firebase
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check the deploy key is set
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::error::Add the FIREBASE_SERVICE_ACCOUNT secret first (see the comment at the top of .github/workflows/deploy.yml)."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Install
+        run: |
+          npm i -g firebase-tools@14
+          (cd functions && npm ci)
+          (cd admin && npm ci)
+          (cd mobile && npm ci)
+      - name: Server settings
+        env:
+          FUNCTIONS_ENV: ${{ secrets.FUNCTIONS_ENV }}
+        run: if [ -n "$FUNCTIONS_ENV" ]; then printf '%s\n' "$FUNCTIONS_ENV" > functions/.env.the-cookout-92ffe; fi
+      - name: Build functions
+        run: cd functions && npm run build
+      - name: Build web app (share pages and web version)
+        if: inputs.only == 'everything' || inputs.only == 'web' || github.event_name == 'push'
+        env:
+          EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
+          EXPO_PUBLIC_FIREBASE_APP_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_APP_ID }}
+          EXPO_PUBLIC_FIREBASE_SENDER_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_SENDER_ID }}
+          EXPO_PUBLIC_STRIPE_KEY: ${{ secrets.EXPO_PUBLIC_STRIPE_KEY }}
+        run: cd mobile && EXPO_OFFLINE=1 npx expo export --platform web --output-dir dist
+      - name: Build admin console
+        if: inputs.only == 'everything' || inputs.only == 'admin' || github.event_name == 'push'
+        run: cd admin && npm run build
+      - name: Deploy
+        env:
+          ONLY: ${{ inputs.only || 'everything' }}
+        run: |
+          case "$ONLY" in
+            functions) T="functions" ;;
+            rules)     T="firestore,storage" ;;
+            web)       T="hosting:app" ;;
+            admin)     T="hosting:admin" ;;
+            *)         T="functions,firestore,storage,hosting" ;;
+          esac
+          firebase deploy --project the-cookout-92ffe --only "$T" --non-interactive --force
+      - name: Summary
+        if: success()
+        run: |
+          {
+            echo "### Deployed"
+            echo "- App and share pages: https://the-cookout-92ffe.web.app"
+            echo "- Admin Console: https://cookout-admin.web.app"
+          } >> "$GITHUB_STEP_SUMMARY"

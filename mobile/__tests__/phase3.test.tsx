@@ -137,6 +137,15 @@ test('Spanish: tabs and key screens switch language', async () => {
   await tick(1500);
   expect(screen.getAllByText('Descubrir').length).toBeGreaterThan(0);
   expect(screen.getAllByText('Boletos').length).toBeGreaterThan(0);
+  // Screens nobody translated by hand follow along too.
+  await act(async () => { router.navigate('/friends'); });
+  await tick(800);
+  expect(screen.getByText('Agregar un amigo')).toBeTruthy();
+  expect(screen.getByPlaceholderText('Su correo')).toBeTruthy();
+  await act(async () => { router.navigate('/hosting/team/e_oxtail'); });
+  await tick(800);
+  expect(screen.getByText('Equipo')).toBeTruthy();
+  expect(translate('12 left', 'es')).toBe('quedan 12');
   expect(problems).toEqual([]);
 });
 

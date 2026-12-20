@@ -61,7 +61,7 @@ export const toMe = (id: string, d: DocumentData): User => undef({
   stripeConnected: !!d.stripeConnected, blocked: d.blocked ?? [], suspended: d.suspended, following: d.following ?? [], joinedAt: d.joinedAt ?? '',
   hostRating: d.hostRating, hostReviewCount: d.hostReviewCount, volunteerProfile: d.volunteerProfile,
   idVerified: d.idVerified === true, badges: d.badges ?? [], sellerType: d.sellerType, showGoing: d.showGoing,
-  loyalty: d.loyalty ?? null, smsReminders: d.smsReminders === true, phoneLast4: d.phoneLast4,
+  loyalty: d.loyalty ?? null, smsReminders: d.smsReminders === true, smsChannel: d.smsChannel, phoneLast4: d.phoneLast4,
   feeCredits: d.feeCredits ?? 0, referrals: d.referrals ?? 0, referredBy: d.referredBy, followAreas: d.followAreas ?? [], lang: d.lang,
 });
 

@@ -281,9 +281,12 @@ export const hostInsights = onCall(opts, async (req) => {
 export const TWILIO_SID = defineString('TWILIO_ACCOUNT_SID', { default: '' });
 export const TWILIO_VERIFY_SID = defineString('TWILIO_VERIFY_SID', { default: '' });
 export const TWILIO_FROM = defineString('TWILIO_FROM', { default: '' });
+/** WhatsApp sender, e.g. +14155238886 (a Twilio WhatsApp-enabled number). Optional. */
+export const TWILIO_WHATSAPP_FROM = defineString('TWILIO_WHATSAPP_FROM', { default: '' });
+const channelIn = z.enum(['sms', 'whatsapp']).default('sms');
 export const TWILIO_TOKEN = defineSecret('TWILIO_AUTH_TOKEN');
 const phoneE164 = z.string().trim().regex(/^\+[1-9]\d{7,14}$/, 'Use the full number with country code, like +15551234567');
-const twilioReady = () => !!(TWILIO_SID.value() && TWILIO_VERIFY_SID.value());
+const twilioReady = () => { let t = ''; try { t = TWILIO_TOKEN.value(); } catch { /* not set */ } return !!(TWILIO_SID.value() && TWILIO_VERIFY_SID.value() && t && t !== 'unset'); };
 
 async function twilio(path: string, form: Record<string, string>, base = 'https://verify.twilio.com/v2') {
   const r = await fetch(`${base}${path}`, {
@@ -299,41 +302,46 @@ async function twilio(path: string, form: Record<string, string>, base = 'https:
 export const startPhoneVerify = onCall({ ...opts, secrets: [TWILIO_TOKEN] }, async (req) => {
   const c = await requireUser(req);
   await rateLimit(`phone:${c.uid}`, 5, 3600);
-  const { phone } = parse(z.object({ phone: phoneE164 }).strict(), req.data);
+  const { phone, channel } = parse(z.object({ phone: phoneE164, channel: channelIn }).strict(), req.data);
   if (!twilioReady()) throw new HttpsError('unavailable', 'Text reminders aren’t switched on yet.');
-  await twilio(`/Services/${TWILIO_VERIFY_SID.value()}/Verifications`, { To: phone, Channel: 'sms' });
+  if (channel === 'whatsapp' && !TWILIO_WHATSAPP_FROM.value()) throw new HttpsError('unavailable', 'WhatsApp reminders aren’t switched on yet. Use text messages.');
+  await twilio(`/Services/${TWILIO_VERIFY_SID.value()}/Verifications`, { To: phone, Channel: channel });
   return { ok: true };
 });
 
 export const confirmPhone = onCall({ ...opts, secrets: [TWILIO_TOKEN] }, async (req) => {
   const c = await requireUser(req);
   await rateLimit(`phonecode:${c.uid}`, 10, 3600);
-  const { phone, code } = parse(z.object({ phone: phoneE164, code: z.string().regex(/^\d{4,10}$/) }).strict(), req.data);
+  const { phone, code, channel } = parse(z.object({ phone: phoneE164, code: z.string().regex(/^\d{4,10}$/), channel: channelIn }).strict(), req.data);
   if (!twilioReady()) throw new HttpsError('unavailable', 'Text reminders aren’t switched on yet.');
   const r = await twilio(`/Services/${TWILIO_VERIFY_SID.value()}/VerificationCheck`, { To: phone, Code: code });
   if (r.status !== 'approved') throw new HttpsError('invalid-argument', 'That code didn’t match.');
   await db.doc(`users/${c.uid}/private/contact`).set({ phone, verifiedAt: nowIso() }, { merge: true });
-  await db.doc(`users/${c.uid}`).update({ smsReminders: true, phoneLast4: phone.slice(-4), updatedAt: nowIso() });
+  await db.doc(`users/${c.uid}`).update({ smsReminders: true, smsChannel: channel, phoneLast4: phone.slice(-4), updatedAt: nowIso() });
   return { ok: true };
 });
 
 export const setSmsReminders = onCall(opts, async (req) => {
   const c = await requireUser(req);
-  const { on } = parse(z.object({ on: z.boolean() }).strict(), req.data);
+  const { on, channel } = parse(z.object({ on: z.boolean(), channel: z.enum(['sms', 'whatsapp']).optional() }).strict(), req.data);
+  if (channel === 'whatsapp' && !TWILIO_WHATSAPP_FROM.value()) throw new HttpsError('unavailable', 'WhatsApp reminders aren’t switched on yet.');
   const has = (await db.doc(`users/${c.uid}/private/contact`).get()).get('phone');
   if (on && !has) throw new HttpsError('failed-precondition', 'Add and confirm your number first.');
-  await db.doc(`users/${c.uid}`).update({ smsReminders: on, updatedAt: nowIso() });
+  await db.doc(`users/${c.uid}`).update({ smsReminders: on, ...(channel ? { smsChannel: channel } : {}), updatedAt: nowIso() });
   return { ok: true };
 });
 
 /** Used by the reminder job. Only people who confirmed a number and kept texts on. Fails quietly. */
 export async function textReminder(uid: string, body: string) {
-  if (!TWILIO_SID.value() || !TWILIO_FROM.value()) return;
+  if (!TWILIO_SID.value()) return;
   const u = (await db.doc(`users/${uid}`).get()).data();
   if (!u?.smsReminders || u.suspended) return;
   const phone = (await db.doc(`users/${uid}/private/contact`).get()).get('phone') as string | undefined;
   if (!phone) return;
+  const wa = u.smsChannel === 'whatsapp' && !!TWILIO_WHATSAPP_FROM.value();
+  const from = wa ? `whatsapp:${TWILIO_WHATSAPP_FROM.value()}` : TWILIO_FROM.value();
+  if (!from) return;
   try {
-    await twilio(`/Accounts/${TWILIO_SID.value()}/Messages.json`, { To: phone, From: TWILIO_FROM.value(), Body: `${body.slice(0, 300)} Reply STOP to opt out.` }, 'https://api.twilio.com/2010-04-01');
+    await twilio(`/Accounts/${TWILIO_SID.value()}/Messages.json`, { To: wa ? `whatsapp:${phone}` : phone, From: from, Body: `${body.slice(0, 300)}${wa ? '' : ' Reply STOP to opt out.'}` }, 'https://api.twilio.com/2010-04-01');
   } catch (err) { log.warn('sms failed', { uid, err: String(err) }); }
 }

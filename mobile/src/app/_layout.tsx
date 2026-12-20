@@ -13,10 +13,13 @@ import { PaymentsProvider } from '@/services/payments';
 import { enablePush, listenForTaps, setBadge } from '@/services/notifications';
 import { useApp } from '@/store/app';
 import { watchAccount } from '@/store/more';
+import { watchLanguage } from '@/lib/i18n';
 import { Toast } from '@/components/Toast';
 import { CrashReport } from '@/components/CrashReport';
 import { installJsErrorGuard, markAppMounted, record } from '@/services/crashLog';
 import { LIVE } from '@/services/config';
+
+watchLanguage();
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 

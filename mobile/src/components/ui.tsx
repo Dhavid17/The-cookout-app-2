@@ -1,3 +1,4 @@
+import { trChildren, useLang, useTx } from '@/lib/i18n';
 import React, { forwardRef, useState } from 'react';
 import {
   ActivityIndicator, Platform, Pressable, type PressableProps, StyleSheet, Switch, Text, TextInput, type TextInputProps,
@@ -57,7 +58,8 @@ const variants: Record<Variant, object> = {
 
 export function Txt({ v = 'body', color, muted, center, style, ...p }: TextProps & { v?: Variant; color?: string; muted?: boolean; center?: boolean }) {
   const { c } = useTheme();
-  return <Text {...p} style={[variants[v], { color: color ?? (muted ? c.muted : c.ink) }, center && { textAlign: 'center' }, style]} />;
+  const lang = useLang((s) => s.lang);
+  return <Text {...p} style={[variants[v], { color: color ?? (muted ? c.muted : c.ink) }, center && { textAlign: 'center' }, style]}>{trChildren(p.children, lang) as React.ReactNode}</Text>;
 }
 
 // ---------- Layout ----------
@@ -109,6 +111,7 @@ export function Button({ title, onPress, kind = 'primary', icon, loading, disabl
   title: string; onPress?: () => void; kind?: BtnKind; icon?: keyof typeof Ionicons.glyphMap; loading?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>; small?: boolean;
 }) {
   const { c } = useTheme();
+  const tx = useTx();
   const bg = { primary: c.accent, ink: c.ink, secondary: c.surfaceAlt, ghost: 'transparent', danger: c.danger }[kind];
   const fg = { primary: palette.cream, ink: c.bg, secondary: c.ink, ghost: c.ink, danger: palette.cream }[kind];
   return (
@@ -126,7 +129,7 @@ export function Button({ title, onPress, kind = 'primary', icon, loading, disabl
       {loading ? <ActivityIndicator color={fg} /> : (
         <>
           {icon && <Ionicons name={icon} size={small ? 16 : 19} color={fg} />}
-          <Text style={{ color: fg, fontFamily: fonts.bodySemi, fontSize: small ? 14 : 16 }}>{title}</Text>
+          <Text style={{ color: fg, fontFamily: fonts.bodySemi, fontSize: small ? 14 : 16 }}>{tx(title)}</Text>
         </>
       )}
     </PressableScale>
@@ -154,11 +157,12 @@ export function IconBtn({ name, onPress, tone = 'surface', size = 44, color, lab
 
 export function Chip({ label, active, onPress, icon, style }: { label: string; active?: boolean; onPress?: () => void; icon?: keyof typeof Ionicons.glyphMap; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme();
+  const tx = useTx();
   return (
     <PressableScale onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!active }} scaleTo={0.93}
       style={[{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 36, borderRadius: radius.pill, backgroundColor: active ? c.ink : c.surface, borderWidth: 1, borderColor: active ? c.ink : c.line }, style]}>
       {icon && <Ionicons name={icon} size={15} color={active ? c.bg : c.ink} />}
-      <Text style={{ fontFamily: fonts.bodyMedium, fontSize: 13.5, color: active ? c.bg : c.ink }}>{label}</Text>
+      <Text style={{ fontFamily: fonts.bodyMedium, fontSize: 13.5, color: active ? c.bg : c.ink }}>{tx(label)}</Text>
     </PressableScale>
   );
 }
@@ -166,6 +170,7 @@ export function Chip({ label, active, onPress, icon, style }: { label: string; a
 export function Field({ label, error, hint, right, style, ...p }: TextInputProps & { label?: string; error?: string; hint?: string; right?: React.ReactNode }) {
   const { c } = useTheme();
   const [focus, setFocus] = useState(false);
+  const tx = useTx();
   const f = useSharedValue(0);
   const a = useAnimatedStyle(() => ({ borderColor: f.value ? c.ink : error ? c.danger : c.line }));
   return (
@@ -175,10 +180,11 @@ export function Field({ label, error, hint, right, style, ...p }: TextInputProps
         <TextInput
           placeholderTextColor={c.muted}
           {...p}
+          placeholder={tx(p.placeholder)}
           onFocus={(e) => { setFocus(true); f.value = withTiming(1); p.onFocus?.(e); }}
           onBlur={(e) => { setFocus(false); f.value = withTiming(0); p.onBlur?.(e); }}
           style={[{ flex: 1, color: c.ink, fontFamily: fonts.body, fontSize: 15.5, paddingVertical: p.multiline ? 14 : 0, minHeight: p.multiline ? 100 : undefined, textAlignVertical: p.multiline ? 'top' : 'center' }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object), style]}
-          accessibilityLabel={label}
+          accessibilityLabel={tx(label ?? p.placeholder)}
         />
         {right}
       </Animated.View>
@@ -287,10 +293,11 @@ export function Pill({ label, tone = 'ink', icon }: { label: string; tone?: 'ink
     glass: ['rgba(27,20,16,0.6)', palette.cream], soft: [c.surfaceAlt, c.ink],
   } as const;
   const [bg, fg] = map[tone];
+  const tx = useTx();
   return (
     <Row gap={4} style={{ backgroundColor: bg, paddingHorizontal: 9, height: 24, borderRadius: radius.pill, alignSelf: 'flex-start' }}>
       {icon && <Ionicons name={icon} size={12} color={fg} />}
-      <Text style={{ color: fg, fontFamily: fonts.bodySemi, fontSize: 11.5 }}>{label}</Text>
+      <Text style={{ color: fg, fontFamily: fonts.bodySemi, fontSize: 11.5 }}>{tx(label)}</Text>
     </Row>
   );
 }
@@ -298,6 +305,7 @@ export function Pill({ label, tone = 'ink', icon }: { label: string; tone?: 'ink
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string; icon?: keyof typeof Ionicons.glyphMap }[]; onChange: (v: T) => void }) {
   const { c } = useTheme();
   const [w, setW] = useState(0);
+  const tx = useTx();
   const idx = options.findIndex((o) => o.value === value);
   const seg = w / options.length;
   const a = useAnimatedStyle(() => ({ transform: [{ translateX: withSpring(idx * seg, { damping: 18, stiffness: 220 }) }] }), [idx, seg]);
@@ -308,7 +316,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
         <Pressable key={o.value} onPress={() => { tap(); onChange(o.value); }} accessibilityRole="tab" accessibilityState={{ selected: o.value === value }}
           style={{ flex: 1, height: 36, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}>
           {o.icon && <Ionicons name={o.icon} size={15} color={o.value === value ? c.bg : c.ink} />}
-          <Text style={{ fontFamily: fonts.bodySemi, fontSize: 13.5, color: o.value === value ? c.bg : c.ink }}>{o.label}</Text>
+          <Text style={{ fontFamily: fonts.bodySemi, fontSize: 13.5, color: o.value === value ? c.bg : c.ink }}>{tx(o.label)}</Text>
         </Pressable>
       ))}
     </View>

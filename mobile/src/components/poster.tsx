@@ -1,3 +1,4 @@
+import { trChildren, useLang } from '@/lib/i18n';
 import { allIn, money } from '@/lib/format';
 /**
  * The Cookout look: calm white pages (warm night in dark mode), one Cookout pink for actions and pins, Big
@@ -57,7 +58,8 @@ export function Kicker({ children, color, size = 13, style, lines }: { children:
 }
 
 export function Body({ children, color, size = 16, style, bold }: { children: React.ReactNode; color: string; size?: number; style?: StyleProp<TextStyle>; bold?: boolean }) {
-  return <Text style={[{ fontFamily: bold ? fonts.bodySemi : fonts.body, fontSize: size, lineHeight: size * 1.4, color }, style]}>{children}</Text>;
+  const lang = useLang((st) => st.lang);
+  return <Text style={[{ fontFamily: bold ? fonts.bodySemi : fonts.body, fontSize: size, lineHeight: size * 1.4, color }, style]}>{trChildren(children, lang) as React.ReactNode}</Text>;
 }
 
 // ---------- Header ----------

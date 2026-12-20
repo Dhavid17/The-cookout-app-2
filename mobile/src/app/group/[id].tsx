@@ -29,7 +29,7 @@ export default function GroupOrder() {
     </Screen>
   );
   const paidCount = Object.values(g.paid).reduce((a, n) => a + n, 0);
-  const invite = () => Share.share({ message: `Join my group order for ${e.title}. We each pay for our own plates and pick up together: thecookout://group/${g.id}  (group code ${g.id})` });
+  const invite = () => Share.share({ message: `Join my group order for ${e.title}. We each pay for our own plates and pick up together: https://the-cookout-92ffe.web.app/g/${g.id}` });
 
   return (
     <Screen>

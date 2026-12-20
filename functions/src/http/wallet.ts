@@ -24,11 +24,12 @@ const APPLE_PASS_CERT = defineSecret('APPLE_PASS_CERT');
 const APPLE_PASS_KEY = defineSecret('APPLE_PASS_KEY');
 const APPLE_WWDR_CERT = defineSecret('APPLE_WWDR_CERT');
 const APPLE_PASS_TYPE_ID = defineString('APPLE_PASS_TYPE_ID', { default: '' });
-const APPLE_TEAM_ID = defineString('APPLE_TEAM_ID', { default: '' });
+export const APPLE_TEAM_ID = defineString('APPLE_TEAM_ID', { default: '' });
 const PUBLIC_SITE = defineString('PUBLIC_SITE', { default: 'https://the-cookout-92ffe.web.app' });
 
 const b64url = (b: Buffer | string) => Buffer.from(b).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
-const safe = (fn: () => string) => { try { return fn(); } catch { return ''; } };
+/** A secret's value, or '' when it isn't set (or was set to "unset" so deploys work before you have it). */
+const safe = (fn: () => string) => { try { const v = fn(); return v === 'unset' ? '' : v; } catch { return ''; } };
 
 type TicketInfo = { id: string; code: string; title: string; start: string; end: string; venue: string; holder: string; lines: string };
 

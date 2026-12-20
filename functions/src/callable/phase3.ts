@@ -31,6 +31,7 @@ export const writeListing = onCall({ ...opts, secrets: [ANTHROPIC_API_KEY], time
   const fallback = templateListing(input);
   let key = '';
   try { key = ANTHROPIC_API_KEY.value(); } catch { /* not configured */ }
+  if (key === 'unset') key = '';
   if (!key) return { ...fallback, source: 'template' };
   const prompt = `Write a short listing for a neighborhood event on a food and community app.
 Event type: ${input.category}. Working title: ${input.title || 'none'}. Venue: ${input.venue || 'not given'}.

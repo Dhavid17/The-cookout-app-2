@@ -18,8 +18,14 @@
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "We use your location to show cookouts and food trucks near you.",
         "NSCameraUsageDescription": "The camera scans guest tickets at the door.",
-        "NSPhotoLibraryUsageDescription": "Pick a cover photo for your event or profile."
-      }
+        "NSPhotoLibraryUsageDescription": "Pick a cover photo for your event or profile, or add photos to an event album.",
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleAllowMixedLocalizations": true
+      },
+      "associatedDomains": [
+        "applinks:the-cookout-92ffe.web.app"
+      ],
+      "buildNumber": "1"
     },
     "android": {
       "package": "com.thecookout.app",
@@ -44,6 +50,16 @@
               "scheme": "https",
               "host": "the-cookout-92ffe.web.app",
               "pathPrefix": "/e/"
+            },
+            {
+              "scheme": "https",
+              "host": "the-cookout-92ffe.web.app",
+              "pathPrefix": "/g/"
+            },
+            {
+              "scheme": "https",
+              "host": "the-cookout-92ffe.web.app",
+              "pathPrefix": "/i/"
             }
           ],
           "category": [
@@ -133,6 +149,7 @@
     ],
     "experiments": {
       "typedRoutes": false
-    }
+    },
+    "locales": {}
   }
 }
