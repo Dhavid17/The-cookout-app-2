@@ -4,6 +4,7 @@ import { notify, notifyMany } from '../lib/notify';
 import { log } from '../lib/log';
 import { STRIPE_SECRET_KEY, stripe } from '../lib/stripe';
 import { HOUR } from '../lib/time';
+import { TWILIO_TOKEN, textReminder } from '../callable/phase2';
 
 const WINDOW = 15 * 60 * 1000;
 
@@ -22,7 +23,7 @@ async function once(eventId: string, kind: string) {
  *   • 1 day before   • 2 hours before   • when it starts   • after it ends: "rate it"
  * Hosts also get a 2-hour heads-up with their numbers. Runs every 15 minutes.
  */
-export const eventReminders = onSchedule({ schedule: 'every 15 minutes', timeZone: 'America/New_York', retryCount: 2 }, async () => {
+export const eventReminders = onSchedule({ schedule: 'every 15 minutes', timeZone: 'America/New_York', retryCount: 2, secrets: [TWILIO_TOKEN] }, async () => {
   const now = Date.now();
   const plan: { kind: string; offset: number; field: 'start' | 'end'; title: (t: string) => string; body: (e: FirebaseFirestore.DocumentData) => string }[] = [
     { kind: 'day', offset: 24 * HOUR, field: 'start', title: () => 'Tomorrow 🔥', body: (e) => `${e.title} — ${new Date(e.start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })} at ${e.venue?.name}.` },
@@ -40,6 +41,8 @@ export const eventReminders = onSchedule({ schedule: 'every 15 minutes', timeZon
       const people = await attendees(doc.id, e.rsvps);
       const href = p.kind === 'rate' ? `/review/${doc.id}` : `/event/${doc.id}`;
       await notifyMany(people, 'reminder', p.title(e.title), p.body(e), href);
+      // Text reminders for people who opted in: the day before and 2 hours before only.
+      if (p.kind === 'day' || p.kind === '2h') for (const u of people) await textReminder(u, `Cookout: ${p.title(e.title)}. ${p.body(e)}`);
       if (p.kind === '2h') {
         await notify(e.hostId, 'reminder', `${e.title} starts in 2 hours`, `${people.length} guests coming. Open the scanner at the door.`, `/hosting/manage/${doc.id}`);
       }

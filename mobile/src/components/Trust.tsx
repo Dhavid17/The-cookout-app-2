@@ -44,3 +44,23 @@ export function FriendsGoing({ friends }: { friends: User[] }) {
     </Row>
   );
 }
+
+/** Stamp card: one dot per paid plate, full card = a free plate. */
+export function LoyaltyCardView({ every, stamps, ready, hostName }: { every: number; stamps: number; ready: boolean; hostName: string }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ gap: 10, padding: 16, borderRadius: radius.lg, backgroundColor: ready ? c.accent : c.surfaceAlt }} accessibilityLabel={ready ? `Loyalty card full. Your next plate from ${hostName} is free.` : `Loyalty card: ${stamps} of ${every} plates. ${every - stamps} more for a free plate.`}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Txt v="bodyStrong" color={ready ? '#fff' : c.ink}>{ready ? 'Your next plate is free' : `Buy ${every}, get one free`}</Txt>
+        <Txt v="small" color={ready ? '#fff' : c.muted}>{ready ? 'Use it at checkout' : `${stamps}/${every}`}</Txt>
+      </Row>
+      <Row gap={6} style={{ flexWrap: 'wrap' }}>
+        {Array.from({ length: every }, (_, i) => (
+          <View key={i} style={{ width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: ready ? '#fff' : c.accent, backgroundColor: i < stamps ? (ready ? '#fff' : c.accent) : 'transparent' }}>
+            {i < stamps && <Ionicons name="checkmark" size={15} color={ready ? c.accent : '#fff'} />}
+          </View>
+        ))}
+      </Row>
+    </View>
+  );
+}

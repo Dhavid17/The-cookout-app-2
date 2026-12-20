@@ -4,7 +4,7 @@ import { canDoor } from '../lib/team';
 import { db, FieldValue, nowIso, SERVICE_FEE_CENTS } from '../lib/core';
 import { requireUser } from '../lib/guards';
 import { notify } from '../lib/notify';
-import { BOOSTS, boostWasted, planAllows, priceOrder, type Plan } from '../lib/plans';
+import { BOOSTS, boostWasted, lastCallPct, loyaltyReady, planAllows, priceOrder, type Plan } from '../lib/plans';
 import { rateLimit } from '../lib/rateLimit';
 import { STRIPE_SECRET_KEY, stripe } from '../lib/stripe';
 import { id, parse, text } from '../lib/validate';
@@ -41,6 +41,10 @@ const checkoutInput = z.object({
   lines: z.array(z.object({ itemId: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/), qty: z.number().int().min(0).max(10) })).max(10),
   donation: z.number().int().min(0).max(500).default(0),
   slotId: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/).optional(),
+  /** Spend a full loyalty card on this order: one plate free. */
+  useReward: z.boolean().optional(),
+  /** Paying as part of a group order. */
+  groupId: id.optional(),
 }).strict();
 
 /**
@@ -58,9 +62,20 @@ export const createCheckout = onCall(withStripe, async (req) => {
   const host = (await db.doc(`users/${e.hostId}`).get()).data();
   if (!planAllows(host?.plan as Plan, 'sales')) throw new HttpsError('failed-precondition', 'This host can’t take payments right now.');
 
+  let reward = false;
+  if (input.useReward) {
+    const card = (await db.doc(`loyalty/${e.hostId}_${c.uid}`).get()).data();
+    if (!loyaltyReady(card?.stamps ?? 0, host?.loyalty?.every)) throw new HttpsError('failed-precondition', 'Your loyalty card isn’t full yet.');
+    reward = true;
+  }
+  if (input.groupId) {
+    const g = (await db.doc(`groups/${input.groupId}`).get()).data();
+    if (!g || g.eventId !== input.eventId || !(g.members ?? []).includes(c.uid)) throw new HttpsError('permission-denied', 'Join the group first.');
+  }
+
   let order;
   try {
-    order = priceOrder(e.items ?? [], input.lines, input.donation * 100, SERVICE_FEE_CENTS);
+    order = priceOrder(e.items ?? [], input.lines, input.donation * 100, SERVICE_FEE_CENTS, { lastCallPct: lastCallPct(e as never), reward });
   } catch (err) {
     const m = (err as Error).message;
     throw new HttpsError('failed-precondition', m.startsWith('sold-out') ? 'Some plates just sold out. Lower the number and try again.' : m === 'empty-order' ? 'Pick at least one plate.' : 'That item isn’t available.');
@@ -82,6 +97,8 @@ export const createCheckout = onCall(withStripe, async (req) => {
         lines: JSON.stringify(order.lines.map((l) => [l.itemId, l.qty, l.unitCents])),
         donationCents: String(order.donationCents), feeCents: String(order.feeCents), subtotalCents: String(order.subtotalCents),
         ...(input.slotId ? { slotId: input.slotId } : {}),
+        ...(order.rewardCents ? { rewardCents: String(order.rewardCents) } : {}),
+        ...(input.groupId ? { groupId: input.groupId } : {}),
       },
     }, { idempotencyKey: `checkout_${c.uid}_${input.checkoutId}` }),
   ]);
@@ -235,7 +252,11 @@ export async function fulfilOrder(pi: { id: string; amount: number; metadata: Re
       const it = items.find((i) => i.id === itemId);
       if (!it || it.qty - it.sold < qty) return 'oversold';
     }
-    for (const [itemId, qty] of lines) { const it = items.find((i) => i.id === itemId)!; it.sold += qty; }
+    for (const [itemId, qty] of lines) {
+      const it = items.find((i) => i.id === itemId)! as { qty: number; sold: number; soldOutAt?: string };
+      it.sold += qty;
+      if (it.sold >= it.qty && !it.soldOutAt) it.soldOutAt = nowIso(); // for host insights: how fast it went
+    }
     // The window was open at checkout; if it filled while the card was processing we still honour the paid order.
     const slots = [...(e.pickupSlots ?? [])] as Slot[];
     const slot = pi.metadata.slotId ? slots.find((s) => s.id === pi.metadata.slotId) : undefined;
@@ -247,6 +268,7 @@ export async function fulfilOrder(pi: { id: string; amount: number; metadata: Re
       lines: lines.map(([itemId, qty, unitCents]) => ({ itemId, name: items.find((i) => i.id === itemId)?.name ?? 'Item', qty, unitPrice: unitCents / 100 })),
       subtotal: Number(pi.metadata.subtotalCents) / 100, fee: Number(pi.metadata.feeCents) / 100, total: pi.amount / 100,
       slotId: slot?.id ?? null, slotStart: slot?.start ?? null,
+      groupId: pi.metadata.groupId ?? null, reward: Number(pi.metadata.rewardCents ?? 0) / 100,
       createdAt: nowIso(), checkedInAt: null, refundedAt: null,
     });
     return { title: e.title as string, count: lines.reduce((a, l) => a + l[1], 0) };
@@ -263,8 +285,36 @@ export async function fulfilOrder(pi: { id: string; amount: number; metadata: Re
     await ledger.set({ status: 'fulfilled', ticketId: `pi_${pi.id}`, updatedAt: nowIso() }, { merge: true });
     await notify(uid, 'order', 'You’re all set 🔥', `${outcome.count} for ${outcome.title}. Your QR code is in Tickets.`, `/ticket/pi_${pi.id}`);
     await notify(hostId, 'order', 'New order', `${outcome.count} sold for ${outcome.title}.`, `/hosting/manage/${eventId}?tab=orders`);
+    await stampLoyalty(hostId, uid, outcome.count, Number(pi.metadata.rewardCents ?? 0) > 0);
+    if (pi.metadata.groupId) await groupPaid(pi.metadata.groupId, uid, outcome.count);
     return 'ok';
   }
   return outcome;
 }
 
+
+/** Add stamps for paid plates; spend a full card when the order used the reward. */
+async function stampLoyalty(hostId: string, uid: string, plates: number, usedReward: boolean) {
+  const every = (await db.doc(`users/${hostId}`).get()).get('loyalty.every') as number | undefined;
+  if (!every) return;
+  const ref = db.doc(`loyalty/${hostId}_${uid}`);
+  const after = await db.runTransaction(async (tx) => {
+    const now = ((await tx.get(ref)).get('stamps') as number | undefined) ?? 0;
+    // The free plate doesn't earn a stamp.
+    const next = Math.max(0, now - (usedReward ? every : 0)) + plates - (usedReward ? 1 : 0);
+    tx.set(ref, { hostId, uid, stamps: next, every, updatedAt: nowIso() }, { merge: true });
+    return next;
+  });
+  if (after >= every && !usedReward) await notify(uid, 'order', 'Free plate unlocked', 'Your loyalty card is full. Your next plate from this host is on the house.', `/hosts/${hostId}`);
+}
+
+async function groupPaid(groupId: string, uid: string, plates: number) {
+  const ref = db.doc(`groups/${groupId}`);
+  const g = (await ref.get()).data();
+  if (!g) return;
+  await ref.update({ [`paid.${uid}`]: FieldValue.increment(plates), updatedAt: nowIso() });
+  if (g.ownerId !== uid) {
+    const name = (await db.doc(`profiles/${uid}`).get()).get('name') ?? 'Someone';
+    await notify(g.ownerId, 'order', `${name} paid`, `${plates} for your group “${g.name}”.`, `/group/${groupId}`);
+  }
+}

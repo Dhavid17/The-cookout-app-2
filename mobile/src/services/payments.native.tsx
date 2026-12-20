@@ -27,16 +27,18 @@ export function usePay() {
     try {
       const { api } = await import('./api');
       const { newCheckoutId, friendlyError } = await import('./remote');
-      let sheet: { paymentIntent: string; ephemeralKey: string; customer: string };
+      let sheet: { paymentIntent: string; ephemeralKey?: string; customer?: string };
       try {
         sheet = req.kind === 'order'
-          ? await api.createCheckout({ checkoutId: newCheckoutId(), eventId: req.eventId, lines: req.lines, donation: req.donation ?? 0, ...(req.slotId ? { slotId: req.slotId } : {}) })
-          : await api.createBoostCheckout({ checkoutId: newCheckoutId(), eventId: req.eventId, days: req.days });
+          ? await api.createCheckout({ checkoutId: newCheckoutId(), eventId: req.eventId, lines: req.lines, donation: req.donation ?? 0, ...(req.slotId ? { slotId: req.slotId } : {}), ...(req.useReward ? { useReward: true } : {}), ...(req.groupId ? { groupId: req.groupId } : {}) })
+          : req.kind === 'swap'
+            ? await (await import('./api2')).api2.createSwapCheckout({ checkoutId: newCheckoutId(), eventId: req.eventId })
+            : await api.createBoostCheckout({ checkoutId: newCheckoutId(), eventId: req.eventId, days: req.days });
       } catch (e) {
         return { ok: false, error: friendlyError(e) };
       }
       const init = await stripe.initPaymentSheet({
-        merchantDisplayName: 'The Cookout App', paymentIntentClientSecret: sheet.paymentIntent, customerEphemeralKeySecret: sheet.ephemeralKey, customerId: sheet.customer,
+        merchantDisplayName: 'The Cookout App', paymentIntentClientSecret: sheet.paymentIntent, ...(sheet.customer && sheet.ephemeralKey ? { customerEphemeralKeySecret: sheet.ephemeralKey, customerId: sheet.customer } : {}),
         applePay: { merchantCountryCode: 'US' }, googlePay: { merchantCountryCode: 'US', testEnv: __DEV__ }, returnURL: 'thecookout://stripe-redirect',
       });
       if (init.error) return { ok: false, error: init.error.message };

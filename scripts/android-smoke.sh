@@ -76,7 +76,7 @@ open_link "demo-login?as=guest" 8
 for s in discover search tickets inbox me notifications saved following trucks "event/e_oxtail" "event/e_fishfry" "event/e_brisket" "event/e_wings" \
          "checkout/e_oxtail" "hosts/u_dee" my-tickets settings settings/profile settings/help report \
          "volunteer/e_oxtail?role=vo2" volunteering pros "pros/u_kool" pros/edit pros/bookings \
-         friends trust "e/e_oxtail" "ticket/t_past"; do
+         friends trust "e/e_oxtail" "ticket/t_past" settings/texts "checkout/e_tacos" "hosts/u_smoke"; do
   open_link "$s" 5
 done
 adb shell input keyevent KEYCODE_BACK; check "back button" 3
@@ -84,7 +84,7 @@ adb shell input keyevent KEYCODE_BACK; check "back button" 3
 open_link "demo-login?as=host" 8
 for s in hostboard hosting hosting/create "hosting/manage/e_oxtail" "hosting/manage/e_supper" hosting/plans hosting/payouts "hosting/promote/e_supper" "hosting/live/e_deetruck" "hosting/manage/e_deetruck" "hosting/scan/e_oxtail" \
          "hosting/manage/e_oxtail?tab=volunteers" "pros?event=e_oxtail" "pros/u_bree" pros/bookings \
-         "hosting/team/e_oxtail" trust helping friends; do
+         "hosting/team/e_oxtail" trust helping friends "hosting/insights/e_oxtail" hosting/loyalty; do
   open_link "$s" 5
 done
 

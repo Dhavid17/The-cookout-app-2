@@ -8,7 +8,7 @@ import { addDays } from 'date-fns';
 import { createWithEqualityFn } from 'zustand/traditional';
 import { shallow } from 'zustand/shallow';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { SERVICE_FEE, ticketCode, uid } from '@/lib/format';
+import { SERVICE_FEE, lastCallPct, ticketCode, uid } from '@/lib/format';
 import * as seed from '@/data/seed';
 import { boostWindow } from '@/lib/boost';
 import { LIVE } from '@/services/config';
@@ -71,7 +71,7 @@ type Actions = {
   deleteAccount: () => void;
 
   toggleSave: (eventId: string) => void;
-  purchase: (eventId: string, lines: { itemId: string; qty: number }[], donation?: number, slotId?: string) => Ticket | null;
+  purchase: (eventId: string, lines: { itemId: string; qty: number }[], donation?: number, slotId?: string, opts?: { useReward?: boolean; groupId?: string }) => Ticket | null;
   toggleFollow: (hostId: string) => void;
   toggleWaitlist: (eventId: string) => void;
   restock: (eventId: string, itemId: string, add: number) => void;
@@ -191,6 +191,9 @@ export const onHydrationSettled = (f: () => void) => {
   const off = useApp.persist.onFinishHydration(f);
   return () => { gaveUpListeners.delete(f); off(); };
 };
+
+/** Demo builds: other stores (loyalty cards, group orders) hear about each purchase here. */
+export const purchaseHooks: ((t: Ticket, e: CookoutEvent) => void)[] = [];
 
 export const useApp = createWithEqualityFn<State & Actions>()(
   persist(
@@ -380,7 +383,7 @@ export const useApp = createWithEqualityFn<State & Actions>()(
           if (LIVE) void run(remote.toggleSave(eventId, on));
         },
 
-        purchase: (eventId, lines, donation = 0, slotId) => {
+        purchase: (eventId, lines, donation = 0, slotId, opts = {}) => {
           if (LIVE) return null; // live orders are created by the Stripe webhook after payment (see checkout screen)
           const u = me(); const ev = get().events.find((e) => e.id === eventId);
           if (!u || !ev) return null;
@@ -388,22 +391,25 @@ export const useApp = createWithEqualityFn<State & Actions>()(
           if (slotId && (!slot || slot.taken >= slot.capacity)) return null; // slot filled while the guest was choosing
           const items = lines.filter((l) => l.qty > 0).map((l) => {
             const it = ev.items.find((i) => i.id === l.itemId)!;
-            return { itemId: it.id, name: it.name, qty: Math.min(l.qty, it.qty - it.sold), unitPrice: it.price };
+            return { itemId: it.id, name: it.name, qty: Math.min(l.qty, it.qty - it.sold), unitPrice: Math.round(it.price * (1 - lastCallPct(ev) / 100) * 100) / 100 };
           }).filter((l) => l.qty > 0);
           if (!items.length && !donation) return null;
           const count = items.reduce((a, l) => a + l.qty, 0);
-          const subtotal = items.reduce((a, l) => a + l.qty * l.unitPrice, 0) + donation;
+          // Loyalty reward: the cheapest plate is on the house.
+          const reward = opts.useReward && items.length ? Math.min(...items.map((l) => l.unitPrice)) : 0;
+          const subtotal = items.reduce((a, l) => a + l.qty * l.unitPrice, 0) + donation - reward;
           const fee = count * SERVICE_FEE;
-          const t: Ticket = { id: uid('t_'), code: ticketCode(), eventId, userId: u.id, kind: 'paid', lines: items, subtotal, fee, total: subtotal + fee, createdAt: nowIso(), slotId: slot?.id, slotStart: slot?.start };
+          const t: Ticket = { id: uid('t_'), code: ticketCode(), eventId, userId: u.id, kind: 'paid', lines: items, subtotal, fee, total: subtotal + fee, createdAt: nowIso(), slotId: slot?.id, slotStart: slot?.start, ...(reward ? { reward } : {}), ...(opts.groupId ? { groupId: opts.groupId } : {}) };
           set((s) => ({ tickets: [t, ...s.tickets] }));
           patchEvent(eventId, (e) => ({
             ...e,
-            items: e.items.map((i) => { const l = items.find((x) => x.itemId === i.id); return l ? { ...i, sold: i.sold + l.qty } : i; }),
+            items: e.items.map((i) => { const l = items.find((x) => x.itemId === i.id); return l ? { ...i, sold: i.sold + l.qty, ...(i.sold + l.qty >= i.qty && !i.soldOutAt ? { soldOutAt: nowIso() } : {}) } : i; }),
             pickupSlots: e.pickupSlots?.map((x) => (x.id === slot?.id ? { ...x, taken: x.taken + 1 } : x)),
             waitlist: e.waitlist?.filter((x) => x !== u.id),
           }));
           remind(eventId);
           notify(ev.hostId, 'order', 'New order', `${u.name} bought ${count} ${count === 1 ? 'item' : 'items'} for ${ev.title}.`, `/hosting/manage/${ev.id}`);
+          purchaseHooks.forEach((h) => h(t, ev));
           return t;
         },
 

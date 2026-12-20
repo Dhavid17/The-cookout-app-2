@@ -12,8 +12,9 @@ import { uid } from '@/lib/format';
 import { LIVE } from '@/services/config';
 import { api2, type DoorTicket } from '@/services/api2';
 import { friendlyError } from '@/services/remote';
-import { useApp } from './app';
-import type { Badge, Cohost, CohostRole, Credential, Friendship, NotifType, SellerType } from '@/data/types';
+import { purchaseHooks, useApp } from './app';
+import type { Badge, Cohost, CohostRole, Credential, Friendship, Group, LoyaltyCard, NotifType, SellerType, Ticket } from '@/data/types';
+import type { Insights } from '@/services/api2';
 
 export type { DoorTicket };
 export type ScanStatus = 'ok' | 'already' | 'wrong-event' | 'not-found' | 'refunded' | 'error';
@@ -45,6 +46,10 @@ type MoreState = {
   doorCache: Record<string, { at: string; tickets: DoorTicket[] }>;
   /** Scans made with no signal, waiting to be sent. */
   doorQueue: Record<string, { code: string; at: string }[]>;
+  groups: Group[];
+  loyalty: LoyaltyCard[];
+  /** Demo builds: page views per event and where they came from. */
+  views: Record<string, { views: number; sources: Record<string, number> }>;
 };
 
 type MoreActions = {
@@ -63,6 +68,21 @@ type MoreActions = {
   scan: (eventId: string, code: string) => Promise<ScanResult>;
   syncDoor: (eventId: string) => Promise<number>;
   addToWallet: (ticketId: string) => Promise<void>;
+  offerSwap: (ticketId: string) => Promise<boolean>;
+  cancelSwap: (ticketId: string) => Promise<void>;
+  /** Demo builds only: buy the first open swap (live builds pay through Stripe, then the webhook moves the ticket). */
+  buySwapDemo: (eventId: string) => Ticket | null;
+  setLastCall: (eventId: string, pct: number) => Promise<void>;
+  setLoyalty: (every: number) => Promise<void>;
+  repeatEvent: (eventId: string, weeks: number) => Promise<string[]>;
+  createGroup: (eventId: string, name: string) => Promise<string | null>;
+  joinGroup: (groupId: string) => Promise<string | null>;
+  leaveGroup: (groupId: string) => Promise<void>;
+  logView: (eventId: string, ref?: string) => void;
+  insights: (eventId: string) => Promise<Insights | null>;
+  startPhoneVerify: (phone: string) => Promise<boolean>;
+  confirmPhone: (phone: string, code: string) => Promise<boolean>;
+  setSmsReminders: (on: boolean) => Promise<void>;
 };
 
 const patchEvent = (id: string, f: (e: import('@/data/types').CookoutEvent) => import('@/data/types').CookoutEvent) =>
@@ -84,6 +104,9 @@ export const useMore = createWithEqualityFn<MoreState & MoreActions>()(
       credentials: [],
       doorCache: {},
       doorQueue: {},
+      groups: [],
+      loyalty: LIVE ? [] : [{ hostId: 'u_smoke', uid: 'u_guest', stamps: 4, every: 5 }],
+      views: {},
 
       addFriend: async (by) => {
         const me = meId(); if (!me) return null;
@@ -270,6 +293,171 @@ export const useMore = createWithEqualityFn<MoreState & MoreActions>()(
         } catch { return 0; }
       },
 
+      offerSwap: async (ticketId) => {
+        const t = useApp.getState().tickets.find((x) => x.id === ticketId);
+        if (!t) return false;
+        if (LIVE) { try { await api2.offerSwap({ ticketId }); } catch (e) { toast(friendlyError(e), 'error'); return false; } }
+        else {
+          const ev = useApp.getState().events.find((e) => e.id === t.eventId);
+          if (!ev || t.kind !== 'paid' || t.refundedAt || t.checkedInAt) { toast('Only unused paid tickets can be swapped.', 'error'); return false; }
+          if (new Date(ev.start).getTime() - Date.now() < 3600000) { toast('Swaps close an hour before the start.', 'error'); return false; }
+          (ev.waitlist ?? []).forEach((u) => demoNotify(u, 'waitlist', 'A plate just opened up', `Someone can’t make ${ev.title}. Get it at face value before it goes.`, `/event/${ev.id}`));
+          patchEvent(ev.id, (e) => ({ ...e, swapsOpen: (e.swapsOpen ?? 0) + 1 }));
+        }
+        useApp.setState((s) => ({ tickets: s.tickets.map((x) => (x.id === ticketId ? { ...x, swap: { status: 'open', at: nowIso() } } : x)) }));
+        toast('Listed. You’re refunded when someone takes it.');
+        return true;
+      },
+
+      cancelSwap: async (ticketId) => {
+        const t = useApp.getState().tickets.find((x) => x.id === ticketId);
+        if (!t?.swap) return;
+        if (LIVE) { try { await api2.cancelSwap({ ticketId }); } catch (e) { toast(friendlyError(e), 'error'); return; } }
+        else patchEvent(t.eventId, (e) => ({ ...e, swapsOpen: Math.max(0, (e.swapsOpen ?? 0) - 1) }));
+        useApp.setState((s) => ({ tickets: s.tickets.map((x) => (x.id === ticketId ? { ...x, swap: null } : x)) }));
+        toast('You’re keeping it');
+      },
+
+      buySwapDemo: (eventId) => {
+        const me = meId(); if (!me || LIVE) return null;
+        const t = useApp.getState().tickets.find((x) => x.eventId === eventId && x.swap?.status === 'open' && x.userId !== me && !x.refundedAt);
+        if (!t) { toast('All swaps were just taken. Join the waitlist for the next one.', 'error'); return null; }
+        const code = `CK-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+        const moved: Ticket = { ...t, userId: me, code, swap: null, createdAt: nowIso() };
+        useApp.setState((s) => ({ tickets: s.tickets.map((x) => (x.id === t.id ? moved : x)) }));
+        patchEvent(eventId, (e) => ({ ...e, swapsOpen: Math.max(0, (e.swapsOpen ?? 0) - 1) }));
+        demoNotify(t.userId, 'order', 'Your plate found a new home', `We refunded you $${t.total.toFixed(2)}. It can take 5 to 10 days to show.`, '/tickets');
+        return moved;
+      },
+
+      setLastCall: async (eventId, pct) => {
+        if (LIVE) { try { await api2.setLastCall({ eventId, pct }); } catch (e) { toast(friendlyError(e), 'error'); return; } }
+        else if (pct > 0) {
+          const { events, users } = useApp.getState();
+          const ev = events.find((e) => e.id === eventId);
+          if (ev && !ev.lastCall) {
+            const left = ev.items.reduce((a, i) => a + Math.max(0, i.qty - i.sold), 0);
+            users.filter((u) => u.following?.includes(ev.hostId)).forEach((u) => demoNotify(u.id, 'nearby', `Last call: ${pct}% off`, `${left} left at ${ev.title}. Grab one before they’re gone.`, `/event/${ev.id}`));
+          }
+        }
+        patchEvent(eventId, (e) => ({ ...e, lastCall: pct > 0 ? { pct, from: e.lastCall?.from ?? nowIso() } : null }));
+        toast(pct > 0 ? `Last call on: ${pct}% off` : 'Last call off');
+      },
+
+      setLoyalty: async (every) => {
+        if (LIVE) { try { await api2.setLoyalty({ every }); } catch (e) { toast(friendlyError(e), 'error'); return; } }
+        const me = meId();
+        useApp.setState((s) => ({ users: s.users.map((u) => (u.id === me ? { ...u, loyalty: every ? { every } : null } : u)) }));
+        toast(every ? `Loyalty card on: buy ${every}, get one free` : 'Loyalty card off');
+      },
+
+      repeatEvent: async (eventId, weeks) => {
+        if (LIVE) { try { return (await api2.repeatEvent({ eventId, weeks })).ids; } catch (e) { toast(friendlyError(e), 'error'); return []; } }
+        const { events, users, meId: me } = useApp.getState();
+        const ev = events.find((e) => e.id === eventId);
+        const host = users.find((u) => u.id === me);
+        if (!ev || ev.hostId !== me) return [];
+        if ((host?.plan ?? 'free') === 'free') {
+          const made = events.filter((e) => e.hostId === me && e.status !== 'rejected').length;
+          if (made + weeks > 3) { toast('Free hosts can make 3 events. Upgrade to repeat this one.', 'error'); return []; }
+        }
+        const len = +new Date(ev.end) - +new Date(ev.start);
+        const seriesId = ev.seriesId ?? ev.id;
+        const copies = Array.from({ length: weeks }, (_, i) => {
+          const shift = (i + 1) * 7 * 86400000;
+          const st = +new Date(ev.start) + shift;
+          return {
+            ...ev, id: uid('e_'), seriesId, start: new Date(st).toISOString(), end: new Date(st + len).toISOString(),
+            items: ev.items.map((it) => ({ ...it, sold: 0, soldOutAt: undefined })),
+            pickupSlots: ev.pickupSlots?.map((p) => ({ ...p, id: uid('s_'), taken: 0, start: new Date(+new Date(p.start) + shift).toISOString() })),
+            rsvps: [], waitlist: [], waitlistCount: 0, featuredUntil: undefined, featuredFrom: undefined, lastCall: null, swapsOpen: 0, truck: undefined, createdAt: nowIso(), updatedAt: nowIso(),
+          };
+        });
+        useApp.setState((s) => ({ events: [...s.events.map((e) => (e.id === eventId ? { ...e, seriesId } : e)), ...copies] }));
+        toast(`Added ${weeks} more ${weeks === 1 ? 'week' : 'weeks'}`);
+        return copies.map((c) => c.id);
+      },
+
+      createGroup: async (eventId, name) => {
+        const me = meId(); if (!me) return null;
+        let id = uid('g').replace(/[^A-Za-z0-9]/g, '').slice(0, 10);
+        if (LIVE) { try { id = (await api2.createGroup({ eventId, name })).id; } catch (e) { toast(friendlyError(e), 'error'); return null; } }
+        set((s) => ({ groups: [...s.groups.filter((g) => g.id !== id), { id, eventId, name, ownerId: me, members: [me], paid: {}, createdAt: nowIso() }] }));
+        return id;
+      },
+
+      joinGroup: async (groupId) => {
+        const me = meId(); if (!me) return null;
+        if (LIVE) { try { return (await api2.joinGroup({ groupId })).eventId; } catch (e) { toast(friendlyError(e), 'error'); return null; } }
+        const g = get().groups.find((x) => x.id === groupId);
+        if (!g) { toast('That group link doesn’t work any more.', 'error'); return null; }
+        if (!g.members.includes(me)) {
+          set((s) => ({ groups: s.groups.map((x) => (x.id === groupId ? { ...x, members: [...x.members, me] } : x)) }));
+          demoNotify(g.ownerId, 'request', `${useApp.getState().users.find((u) => u.id === me)?.name ?? 'Someone'} joined your group`, g.name, `/group/${groupId}`);
+        }
+        return g.eventId;
+      },
+
+      leaveGroup: async (groupId) => {
+        const me = meId(); if (!me) return;
+        set((s) => ({ groups: s.groups.map((x) => (x.id === groupId ? { ...x, members: x.members.filter((m) => m !== me) } : x)).filter((x) => x.members.length) }));
+        if (LIVE) await api2.leaveGroup({ groupId }).catch(() => undefined);
+      },
+
+      logView: (eventId, ref = 'app') => {
+        const me = meId(); const ev = useApp.getState().events.find((e) => e.id === eventId);
+        if (!me || !ev || ev.hostId === me) return;
+        if (LIVE) { void api2.logView({ eventId, ref }).catch(() => undefined); return; }
+        set((s) => {
+          const v = s.views[eventId] ?? { views: 0, sources: {} };
+          return { views: { ...s.views, [eventId]: { views: v.views + 1, sources: { ...v.sources, [ref]: (v.sources[ref] ?? 0) + 1 } } } };
+        });
+      },
+
+      insights: async (eventId) => {
+        if (LIVE) { try { return await api2.hostInsights({ eventId }); } catch (e) { toast(friendlyError(e), 'error'); return null; } }
+        const { tickets, events } = useApp.getState();
+        const ev = events.find((e) => e.id === eventId);
+        if (!ev) return null;
+        const mine = tickets.filter((t) => t.eventId === eventId && !t.refundedAt);
+        const buyers = [...new Set(mine.map((t) => t.userId))];
+        const hostEvents = new Set(events.filter((e) => e.hostId === ev.hostId && e.id !== eventId && +new Date(e.start) < +new Date(ev.start)).map((e) => e.id));
+        const repeat = buyers.filter((u) => tickets.some((t) => t.userId === u && hostEvents.has(t.eventId))).length;
+        // Sample numbers for the demo so the screen has something to show.
+        const v = get().views[eventId] ?? { views: 0, sources: {} };
+        const base = { share: 38, discover: 61, map: 17, host: 9, search: 12 };
+        const sources = Object.fromEntries(Object.entries(base).map(([k, n]) => [k, n + (v.sources[k] ?? 0)]));
+        for (const [k, n] of Object.entries(v.sources)) if (!(k in sources)) sources[k] = n;
+        const views = Object.values(sources).reduce((a, n) => a + n, 0);
+        return {
+          views, sources, buyers: Math.max(buyers.length, Math.round(ev.items.reduce((a, i) => a + i.sold, 0) / 1.6)), repeat: Math.max(repeat, ev.hostId === 'u_dee' ? 14 : 0),
+          // The sample events have plates sold before the app's sample tickets existed; count those too.
+          plates: Math.max(mine.reduce((a, t) => a + t.lines.reduce((b, l) => b + l.qty, 0), 0), ev.items.reduce((a, i) => a + i.sold, 0)),
+          revenue: Math.max(mine.reduce((a, t) => a + t.subtotal, 0), ev.items.reduce((a, i) => a + i.sold * i.price, 0)), checkedIn: mine.filter((t) => t.checkedInAt).length,
+        };
+      },
+
+      startPhoneVerify: async (phone) => {
+        if (!/^\+[1-9]\d{7,14}$/.test(phone)) { toast('Use the full number with country code, like +15551234567', 'error'); return false; }
+        if (!LIVE) { toast('Demo: your code is 123456'); return true; }
+        try { await api2.startPhoneVerify({ phone }); toast('Code sent'); return true; } catch (e) { toast(friendlyError(e), 'error'); return false; }
+      },
+
+      confirmPhone: async (phone, code) => {
+        if (LIVE) { try { await api2.confirmPhone({ phone, code }); } catch (e) { toast(friendlyError(e), 'error'); return false; } }
+        else if (code !== '123456') { toast('That code didn’t match.', 'error'); return false; }
+        const me = meId();
+        useApp.setState((s) => ({ users: s.users.map((u) => (u.id === me ? { ...u, smsReminders: true, phoneLast4: phone.slice(-4) } : u)) }));
+        toast('Texts are on');
+        return true;
+      },
+
+      setSmsReminders: async (on) => {
+        if (LIVE) { try { await api2.setSmsReminders({ on }); } catch (e) { toast(friendlyError(e), 'error'); return; } }
+        const me = meId();
+        useApp.setState((s) => ({ users: s.users.map((u) => (u.id === me ? { ...u, smsReminders: on } : u)) }));
+      },
+
       addToWallet: async (ticketId) => {
         const platform = Platform.OS === 'ios' ? 'apple' : 'google';
         const name = platform === 'apple' ? 'Apple Wallet' : 'Google Wallet';
@@ -287,7 +475,7 @@ export const useMore = createWithEqualityFn<MoreState & MoreActions>()(
       name: 'cookout-more',
       version: 1,
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: (s) => ({ friends: s.friends, credentials: s.credentials, doorCache: s.doorCache, doorQueue: s.doorQueue }),
+      partialize: (s) => ({ friends: s.friends, credentials: s.credentials, doorCache: s.doorCache, doorQueue: s.doorQueue, groups: s.groups, loyalty: s.loyalty, views: s.views }),
     },
   ),
 );
@@ -332,6 +520,26 @@ let watching = false;
 export function watchAccount() {
   if (watching) return;
   watching = true;
+  // Demo builds: stamp loyalty cards and mark group members paid, as the payment webhook does live.
+  if (!LIVE) purchaseHooks.push((t, ev) => {
+    const host = useApp.getState().users.find((u) => u.id === ev.hostId);
+    const plates = t.lines.reduce((a, l) => a + l.qty, 0);
+    if (host?.loyalty?.every) {
+      const every = host.loyalty.every;
+      useMore.setState((m) => {
+        const card = m.loyalty.find((c) => c.hostId === host.id && c.uid === t.userId);
+        const before = card?.stamps ?? 0;
+        const stamps = Math.max(0, before - (t.reward ? every : 0)) + plates - (t.reward ? 1 : 0);
+        if (stamps >= every && !t.reward) demoNotify(t.userId, 'order', 'Free plate unlocked', 'Your loyalty card is full. Your next plate from this host is on the house.', `/hosts/${host.id}`);
+        return { loyalty: [...m.loyalty.filter((c) => !(c.hostId === host.id && c.uid === t.userId)), { hostId: host.id, uid: t.userId, stamps, every }] };
+      });
+    }
+    if (t.groupId) {
+      const g = useMore.getState().groups.find((x) => x.id === t.groupId);
+      useMore.setState((m) => ({ groups: m.groups.map((x) => (x.id === t.groupId ? { ...x, paid: { ...x.paid, [t.userId]: (x.paid[t.userId] ?? 0) + plates } } : x)) }));
+      if (g && g.ownerId !== t.userId) demoNotify(g.ownerId, 'order', `${useApp.getState().users.find((u) => u.id === t.userId)?.name ?? 'Someone'} paid`, `${plates} for your group “${g.name}”.`, `/group/${g.id}`);
+    }
+  });
   let lastMe = useApp.getState().meId;
   useApp.subscribe((s) => {
     if (s.meId === lastMe) return;
@@ -340,4 +548,15 @@ export function watchAccount() {
     if (!was) return; // first load of a saved session: keep the offline door list
     useMore.setState(LIVE ? { friends: [], friendsGoing: {}, credentials: [], doorCache: {} } : { friendsGoing: {}, doorCache: {} });
   });
+}
+
+/** The signed-in guest's loyalty card with a host, if the host runs one. */
+export function useLoyalty(hostId?: string) {
+  const me = useApp((s) => s.meId);
+  const host = useApp((s) => s.users.find((u) => u.id === hostId));
+  const card = useMore((s) => s.loyalty.find((c) => c.hostId === hostId && c.uid === me));
+  const every = host?.loyalty?.every;
+  if (!every || !me || me === hostId) return null;
+  const stamps = card?.stamps ?? 0;
+  return { every, stamps: Math.min(stamps, every), ready: stamps >= every };
 }

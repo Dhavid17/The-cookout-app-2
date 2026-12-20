@@ -9,7 +9,9 @@ import { EmberField } from '@/components/motion';
 import { useApp, useEvent } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
 import { palette } from '@/theme/tokens';
-import { money2, SERVICE_FEE, fullDate, clock, allIn } from '@/lib/format';
+import { money2, SERVICE_FEE, fullDate, clock, allIn, salePrice, lastCallPct } from '@/lib/format';
+import { useLoyalty, useMore } from '@/store/more';
+import { ToggleRow } from '@/components/ui';
 import { usePay } from '@/services/payments';
 import { localAlert } from '@/services/notifications';
 import { addToCalendar } from '@/services/calendar';
@@ -17,8 +19,11 @@ import { DietChips, SlotPicker } from '@/components/Extras';
 import type { CookoutEvent, Ticket } from '@/data/types';
 
 export default function Checkout() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, group } = useLocalSearchParams<{ id: string; group?: string }>();
   const e = useEvent(id);
+  const card = useLoyalty(e?.hostId);
+  const [useReward, setUseReward] = useState(false);
+  const groupInfo = useMore((s) => s.groups.find((g) => g.id === group));
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const pay = usePay();
@@ -33,7 +38,11 @@ export default function Checkout() {
   const hasSlots = !!e.pickupSlots?.some((s) => s.taken < s.capacity);
 
   const count = Object.values(qty).reduce((a, b) => a + b, 0);
-  const subtotal = e.items.reduce((a, i) => a + (qty[i.id] ?? 0) * i.price, 0) + donation;
+  const lc = lastCallPct(e);
+  const picked = e.items.filter((i) => (qty[i.id] ?? 0) > 0);
+  const rewarding = useReward && !!card?.ready && picked.length > 0;
+  const reward = rewarding ? Math.min(...picked.map((i) => salePrice(i.price, e))) : 0;
+  const subtotal = e.items.reduce((a, i) => a + (qty[i.id] ?? 0) * salePrice(i.price, e), 0) + donation - reward;
   const fee = count * SERVICE_FEE;
   const total = subtotal + fee;
 
@@ -41,7 +50,7 @@ export default function Checkout() {
     setBusy(true); setErr('');
     if (hasSlots && !slot) { setErr('Pick a pickup time first.'); setBusy(false); return; }
     const lines = Object.entries(qty).filter(([, q]) => q > 0).map(([itemId, q]) => ({ itemId, qty: q }));
-    const r = await pay({ kind: 'order', amount: total, label: e.title, eventId: e.id, lines, donation, ...(hasSlots && slot ? { slotId: slot } : {}) });
+    const r = await pay({ kind: 'order', amount: total, label: e.title, eventId: e.id, lines, donation, ...(hasSlots && slot ? { slotId: slot } : {}), ...(rewarding ? { useReward: true } : {}), ...(groupInfo ? { groupId: groupInfo.id } : {}) });
     setBusy(false);
     if (!r.ok) { if (!r.cancelled) setErr(r.error); return; }
     if (!r.demo) {
@@ -50,7 +59,7 @@ export default function Checkout() {
       setPendingTicketId(`pi_${r.paymentIntentId}`);
       return;
     }
-    const t = useApp.getState().purchase(e.id, Object.entries(qty).map(([itemId, q]) => ({ itemId, qty: q })), donation, hasSlots ? slot : undefined);
+    const t = useApp.getState().purchase(e.id, Object.entries(qty).map(([itemId, q]) => ({ itemId, qty: q })), donation, hasSlots ? slot : undefined, { useReward: rewarding, groupId: groupInfo?.id });
     if (!t) { setErr('That pickup time just filled up. Pick another one.'); return; }
     if (t) { tap('success'); setDone(t); localAlert('You’re all set 🔥', `${count} item${count > 1 ? 's' : ''} for ${e.title}. Show your QR at the door.`, `/ticket/${t.id}`); }
   };
@@ -77,7 +86,7 @@ export default function Checkout() {
             <Card key={it.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, opacity: left === 0 ? 0.5 : 1 }}>
               <View style={{ flex: 1 }}>
                 <Txt v="h3">{it.name}</Txt>
-                <Txt v="small" muted>{money2(allIn(it.price))} incl. fees · {left === 0 ? 'Sold out' : `${left} left`}</Txt>
+                <Txt v="small" muted>{money2(allIn(salePrice(it.price, e)))} incl. fees{lc ? ` (${lc}% off)` : ''} · {left === 0 ? 'Sold out' : `${left} left`}</Txt>
                 <View style={{ marginTop: 6 }}><DietChips item={it} small /></View>
               </View>
               <Row gap={4} style={{ backgroundColor: c.surfaceAlt, borderRadius: 999, padding: 4 }}>
@@ -97,6 +106,19 @@ export default function Checkout() {
           </Card>
         )}
 
+        {groupInfo && (
+          <Card tone="alt" style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+            <Ionicons name="people" size={20} color={c.accent} />
+            <Txt style={{ flex: 1 }}>Paying for your plates in <Txt v="bodyStrong">{groupInfo.name}</Txt>. Everyone picks up together.</Txt>
+          </Card>
+        )}
+
+        {card?.ready && (
+          <Card style={{ gap: 4 }}>
+            <ToggleRow icon="gift-outline" title="Use my free plate" sub="Your loyalty card is full. The cheapest plate in this order is on the house." value={useReward} onChange={setUseReward} />
+          </Card>
+        )}
+
         {e.donations && (
           <Card style={{ gap: 10 }}>
             <Row gap={8}><Ionicons name="heart" size={18} color={c.accent} /><Txt v="h3">Add a donation</Txt></Row>
@@ -108,7 +130,8 @@ export default function Checkout() {
         )}
 
         <Card tone="alt" style={{ gap: 10 }}>
-          <Line label="Subtotal" value={money2(subtotal)} />
+          <Line label="Subtotal" value={money2(subtotal + reward)} />
+          {reward > 0 && <Line label="Loyalty reward" value={`−${money2(reward)}`} />}
           <Line label={`Service fee (${count} × ${money2(SERVICE_FEE)})`} value={money2(fee)} />
           <Divider />
           <Line label="Total" value={money2(total)} bold />

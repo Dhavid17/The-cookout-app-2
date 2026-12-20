@@ -26,7 +26,7 @@ export const onUserWritten = onDocumentWritten('users/{uid}', async (event) => {
     name: after.name ?? '', avatarUri: after.avatarUri ?? null, bio: after.bio ?? '', area: after.area ?? '',
     groupName: after.groupName ?? null, hostType: after.hostType ?? 'individual', isHost: after.role === 'host', joinedAt: after.joinedAt ?? null,
     hostRating: after.hostRating ?? null, hostReviewCount: after.hostReviewCount ?? 0,
-    idVerified: after.idVerified === true, badges: after.badges ?? [], sellerType: after.sellerType ?? null,
+    idVerified: after.idVerified === true, badges: after.badges ?? [], sellerType: after.sellerType ?? null, loyalty: after.loyalty ?? null,
   });
 });
 

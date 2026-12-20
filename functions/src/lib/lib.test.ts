@@ -1,5 +1,5 @@
 import { roleOf, canDoor, canManage } from './team';
-import { allInFrom } from './plans';
+import { allInFrom, lastCallPct, loyaltyReady, weeklyCopies } from './plans';
 import { zip } from './zip';
 import { inflateRawSync } from 'node:zlib';
 import { boostWasted, boostWindow } from './plans';
@@ -202,5 +202,32 @@ describe('wallet pass zip', () => {
     const nameLen = z.readUInt16LE(26); const size = z.readUInt32LE(18);
     expect(inflateRawSync(z.subarray(30 + nameLen, 30 + nameLen + size)).toString()).toBe(body.toString());
     expect(z.readUInt32LE(z.length - 22)).toBe(0x06054b50);
+  });
+});
+
+describe('phase 2 pricing', () => {
+  const items = [{ id: 'a', price: 20, qty: 10, sold: 0 }, { id: 'b', price: 8, qty: 10, sold: 0 }];
+  it('last call takes the percentage off each plate, not the fee', () => {
+    const r = priceOrder(items, [{ itemId: 'a', qty: 1 }], 0, 250, { lastCallPct: 25 });
+    expect(r.subtotalCents).toBe(1500);
+    expect(r.totalCents).toBe(1750);
+  });
+  it('a loyalty reward makes the cheapest plate free', () => {
+    const r = priceOrder(items, [{ itemId: 'a', qty: 1 }, { itemId: 'b', qty: 1 }], 0, 250, { reward: true });
+    expect(r.rewardCents).toBe(800);
+    expect(r.subtotalCents).toBe(2000);
+    expect(r.feeCents).toBe(500);
+  });
+  it('last call only counts while on and before the end', () => {
+    const now = Date.parse('2026-12-20T18:00:00Z');
+    expect(lastCallPct({ lastCall: { pct: 30, from: '2026-12-20T17:00:00Z' }, end: '2026-12-20T20:00:00Z' }, now)).toBe(30);
+    expect(lastCallPct({ lastCall: { pct: 30, from: '2026-12-20T17:00:00Z' }, end: '2026-12-20T17:30:00Z' }, now)).toBe(0);
+    expect(lastCallPct({ lastCall: { pct: 90, from: '2026-12-20T17:00:00Z' }, end: '2026-12-20T20:00:00Z' }, now)).toBe(50);
+    expect(lastCallPct({ lastCall: null, end: '2026-12-20T20:00:00Z' }, now)).toBe(0);
+  });
+  it('loyalty card and weekly copies', () => {
+    expect([loyaltyReady(4, 5), loyaltyReady(5, 5), loyaltyReady(9, undefined)]).toEqual([false, true, false]);
+    const w = weeklyCopies('2026-12-20T18:00:00.000Z', '2026-12-20T21:00:00.000Z', 2);
+    expect(w).toEqual([{ start: '2026-12-27T18:00:00.000Z', end: '2026-12-27T21:00:00.000Z' }, { start: '2027-01-03T18:00:00.000Z', end: '2027-01-03T21:00:00.000Z' }]);
   });
 });

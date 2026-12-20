@@ -172,6 +172,24 @@ service cloud.firestore {
       allow write: if false; // addFriend / respondFriend / removeFriend
     }
 
+    // ---------- group orders: members read; written by createGroup / joinGroup / the payment webhook ----------
+    match /groups/{groupId} {
+      allow read: if verified() && (request.auth.uid in resource.data.members || isAdmin());
+      allow write: if false;
+    }
+
+    // ---------- loyalty cards: the guest and the host read; stamps come from paid orders only ----------
+    match /loyalty/{cardId} {
+      allow read: if verified() && (resource.data.uid == request.auth.uid || resource.data.hostId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // ---------- event insights: the host only ----------
+    match /insights/{eventId} {
+      allow read: if verified() && (resource.data.hostId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
     // ---------- host credentials (private; reviewed by admins) ----------
     match /credentials/{credId} {
       allow read: if verified() && (resource.data.uid == request.auth.uid || isAdmin());

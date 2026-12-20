@@ -78,6 +78,15 @@ export default function TicketScreen() {
 
       <View style={{ padding: 24, paddingBottom: insets.bottom + 20, gap: 10 }}>
         <Row gap={6} style={{ justifyContent: 'center' }}><Ionicons name="sync-outline" size={14} color={palette.paperDeep} /><Txt v="small" color={palette.paperDeep}>Tap the ticket to flip it</Txt></Row>
+        {t.swap?.status === 'open' && (
+          <View style={{ padding: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.08)', gap: 8 }}>
+            <Txt v="small" color={palette.paper} center>Listed for swap. When someone takes it, you get {money2(t.total)} back and this QR code stops working.</Txt>
+            <Button small kind="ghost" title="Keep my plate" onPress={() => useMore.getState().cancelSwap(t.id)} style={{ borderColor: 'rgba(255,255,255,0.25)' }} />
+          </View>
+        )}
+        {t.kind === 'paid' && !t.swap && !t.refundedAt && !t.checkedInAt && !t.groupId && new Date(e.start).getTime() - Date.now() > 3600000 && (
+          <Button kind="ghost" icon="swap-horizontal" title="Can’t make it? Swap at face value" onPress={() => useMore.getState().offerSwap(t.id)} style={{ borderColor: 'rgba(255,255,255,0.25)' }} />
+        )}
         {!t.refundedAt && Platform.OS !== 'web' && (
           <Button kind="ghost" icon="wallet-outline" title={Platform.OS === 'ios' ? 'Add to Apple Wallet' : 'Save to Google Wallet'} onPress={() => useMore.getState().addToWallet(t.id)} style={{ borderColor: 'rgba(255,255,255,0.25)' }} />
         )}

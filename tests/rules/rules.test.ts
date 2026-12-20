@@ -354,3 +354,32 @@ describe('co-hosts, friends and badges', () => {
     await assertFails(updateDoc(doc(as('bob'), 'users/bob'), { name: 'Bob', sellerType: 'restaurant-chain' }));
   });
 });
+
+describe('group orders, loyalty cards and insights', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'groups/g1abc12345'), { eventId: 'live', name: 'Lunch', ownerId: 'alice', members: ['alice', 'carol'], paid: {} });
+      await setDoc(doc(db, 'loyalty/bob_alice'), { hostId: 'bob', uid: 'alice', stamps: 3, every: 5 });
+      await setDoc(doc(db, 'insights/live'), { hostId: 'bob', views: 10, sources: { share: 10 } });
+    });
+  });
+  it('only group members read a group, nobody writes it directly', async () => {
+    await assertSucceeds(getDoc(doc(as('carol'), 'groups/g1abc12345')));
+    await assertFails(getDoc(doc(as('bob'), 'groups/g1abc12345')));
+    await assertFails(updateDoc(doc(as('alice'), 'groups/g1abc12345'), { paid: { alice: 9 } }));
+  });
+  it('loyalty stamps can’t be self-granted', async () => {
+    await assertSucceeds(getDoc(doc(as('alice'), 'loyalty/bob_alice')));
+    await assertSucceeds(getDoc(doc(as('bob'), 'loyalty/bob_alice')));
+    await assertFails(getDoc(doc(as('carol'), 'loyalty/bob_alice')));
+    await assertFails(updateDoc(doc(as('alice'), 'loyalty/bob_alice'), { stamps: 99 }));
+    await assertFails(updateDoc(doc(as('bob'), 'users/bob'), { loyalty: { every: 1 } }));
+    await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { smsReminders: true }));
+  });
+  it('insights are the host’s only', async () => {
+    await assertSucceeds(getDoc(doc(as('bob'), 'insights/live')));
+    await assertFails(getDoc(doc(as('alice'), 'insights/live')));
+    await assertFails(setDoc(doc(as('alice'), 'insights/live'), { hostId: 'bob', views: 9999 }));
+  });
+});

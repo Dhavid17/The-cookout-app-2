@@ -15,6 +15,7 @@ export function priceOrder(
   lines: { itemId: string; qty: number }[],
   donationCents: number,
   feeCents: number,
+  opts: { lastCallPct?: number; reward?: boolean } = {},
 ) {
   const merged = new Map<string, number>();
   for (const l of lines) merged.set(l.itemId, (merged.get(l.itemId) ?? 0) + l.qty);
@@ -26,14 +27,18 @@ export function priceOrder(
     const it = items.find((i) => i.id === itemId);
     if (!it) throw new Error(`unknown-item:${itemId}`);
     if (it.qty - it.sold < qty) throw new Error(`sold-out:${itemId}`);
-    const unitCents = Math.round(it.price * 100);
+    // Last call: the host's discount for the final stretch of the event.
+    const unitCents = Math.round(it.price * 100 * (1 - (opts.lastCallPct ?? 0) / 100));
     subtotal += unitCents * qty;
     count += qty;
     priced.push({ itemId, qty, unitCents });
   }
   if (count === 0 && donationCents <= 0) throw new Error('empty-order');
+  // Loyalty reward: the cheapest plate in the order is on the house (the service fee still applies).
+  const rewardCents = opts.reward && priced.length ? Math.min(...priced.map((l) => l.unitCents)) : 0;
+  subtotal -= rewardCents;
   const fee = count * feeCents;
-  return { lines: priced, count, subtotalCents: subtotal + donationCents, feeCents: fee, totalCents: subtotal + donationCents + fee, donationCents };
+  return { lines: priced, count, subtotalCents: subtotal + donationCents, feeCents: fee, totalCents: subtotal + donationCents + fee, donationCents, rewardCents };
 }
 
 const DAY_MS = 86_400_000;
@@ -65,4 +70,20 @@ export function allInFrom(items: { price: number; qty: number; sold: number }[],
   if (!open.length) return 'Sold out';
   const lo = Math.min(...open.map((i) => Math.round(i.price * 100)));
   return `From ${money(lo + SERVICE_FEE_CENTS)} incl. fees`;
+}
+
+/** A last-call discount counts only while it is switched on and the event hasn't ended. */
+export function lastCallPct(e: { lastCall?: { pct: number; from: string } | null; end: string }, now = Date.now()) {
+  const lc = e.lastCall;
+  if (!lc || !(lc.pct > 0)) return 0;
+  return now >= new Date(lc.from).getTime() && now < new Date(e.end).getTime() ? Math.min(50, lc.pct) : 0;
+}
+
+/** Truck/host loyalty card: every `every` paid plates earns one free plate. */
+export const loyaltyReady = (stamps: number, every?: number) => !!every && every >= 2 && stamps >= every;
+
+/** The next `weeks` weekly dates after an event, keeping its length. */
+export function weeklyCopies(start: string, end: string, weeks: number) {
+  const s = new Date(start).getTime(); const len = new Date(end).getTime() - s;
+  return Array.from({ length: weeks }, (_, i) => { const st = s + (i + 1) * 7 * DAY_MS; return { start: new Date(st).toISOString(), end: new Date(st + len).toISOString() }; });
 }

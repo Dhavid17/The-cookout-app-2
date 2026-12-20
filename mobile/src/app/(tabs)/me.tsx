@@ -88,6 +88,8 @@ export default function Me() {
               <Divider />
               <ListRow icon="add-circle-outline" title="Create an event" onPress={() => router.push('/hosting/create')} />
               <Divider />
+              <ListRow icon="ribbon-outline" title="Loyalty card" sub={me.loyalty?.every ? `Buy ${me.loyalty.every}, get one free` : 'Off · bring regulars back'} onPress={() => router.push('/hosting/loyalty')} />
+              <Divider />
               <ListRow icon="shield-checkmark-outline" title="Get verified" sub={me.idVerified ? `ID checked${me.badges?.length ? ` · ${me.badges.length} badge${me.badges.length === 1 ? '' : 's'}` : ''}` : 'ID check and food safety badges'} onPress={() => router.push('/trust')} />
               <Divider />
               <ListRow icon="diamond-outline" title="Plans" sub={`You’re on ${PLAN_FEATURES[me.plan].label}${me.trialEndsAt ? ' (free month)' : ''}`} onPress={() => router.push('/hosting/plans')} />

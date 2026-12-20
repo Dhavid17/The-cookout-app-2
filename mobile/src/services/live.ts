@@ -28,7 +28,7 @@ export const toEvent = (id: string, d: DocumentData): CookoutEvent => undef({
   capacity: d.capacity ?? 0, items: d.items ?? [], isFree: !!d.isFree, isPrivate: !!d.isPrivate, donations: !!d.donations,
   status: d.status, adminNote: d.adminNote, flyer: d.flyer ?? { palette: 0, motif: 'sun' }, coverUri: d.coverUri, videoUri: d.videoUri,
   featuredUntil: d.featuredUntil, featuredFrom: d.featuredFrom ?? undefined, truck: d.truck, volunteerRoles: d.volunteerRoles ?? [], rsvps: d.rsvps ?? [],
-  pickupSlots: d.pickupSlots ?? [], waitlistCount: d.waitlistCount ?? 0, waitlist: [], team: d.team ?? [], cohosts: d.cohosts ?? [], createdAt: d.createdAt ?? '', updatedAt: d.updatedAt ?? '',
+  pickupSlots: d.pickupSlots ?? [], waitlistCount: d.waitlistCount ?? 0, waitlist: [], team: d.team ?? [], cohosts: d.cohosts ?? [], lastCall: d.lastCall ?? null, swapsOpen: d.swapsOpen ?? 0, seriesId: d.seriesId, createdAt: d.createdAt ?? '', updatedAt: d.updatedAt ?? '',
 });
 
 export const toPro = (id: string, d: DocumentData): ProProfile => undef({
@@ -41,6 +41,7 @@ export const toPro = (id: string, d: DocumentData): ProProfile => undef({
 const toTicket = (id: string, d: DocumentData): Ticket => undef({
   id, code: d.code, eventId: d.eventId, userId: d.userId, kind: d.kind, lines: d.lines ?? [], subtotal: d.subtotal ?? 0, fee: d.fee ?? 0,
   total: d.total ?? 0, createdAt: d.createdAt, checkedInAt: d.checkedInAt, slotId: d.slotId, slotStart: d.slotStart, refundedAt: d.refundedAt,
+  swap: d.swap?.status === 'open' ? { status: 'open', at: d.swap.at } : null, groupId: d.groupId ?? null, reward: d.reward ?? 0,
 });
 
 /** A public profile (no email, plan or Stripe status) shaped as a User so screens can show names and avatars. */
@@ -49,7 +50,7 @@ const fromProfile = (id: string, d: DocumentData): User => ({
   interests: [], area: d.area ?? '', notif: { messages: true, eventChanges: true, nearby: true, requests: true }, plan: 'free',
   hostType: d.hostType ?? 'individual', groupName: d.groupName ?? undefined, stripeConnected: false, blocked: [], joinedAt: d.joinedAt ?? '',
   hostRating: d.hostRating ?? undefined, hostReviewCount: d.hostReviewCount ?? 0,
-  idVerified: d.idVerified === true, badges: d.badges ?? [], sellerType: d.sellerType ?? undefined,
+  idVerified: d.idVerified === true, badges: d.badges ?? [], sellerType: d.sellerType ?? undefined, loyalty: d.loyalty ?? null,
 });
 
 export const toMe = (id: string, d: DocumentData): User => undef({
@@ -59,6 +60,7 @@ export const toMe = (id: string, d: DocumentData): User => undef({
   stripeConnected: !!d.stripeConnected, blocked: d.blocked ?? [], suspended: d.suspended, following: d.following ?? [], joinedAt: d.joinedAt ?? '',
   hostRating: d.hostRating, hostReviewCount: d.hostReviewCount, volunteerProfile: d.volunteerProfile,
   idVerified: d.idVerified === true, badges: d.badges ?? [], sellerType: d.sellerType, showGoing: d.showGoing,
+  loyalty: d.loyalty ?? null, smsReminders: d.smsReminders === true, phoneLast4: d.phoneLast4,
 });
 
 // ---- merging several listeners into one list ----
@@ -156,6 +158,13 @@ export function startLiveSync(uid: string) {
   listen(query(collection(db, 'users', uid, 'friendsGoing'), limit(500)), (docs) => {
     useMore.setState({ friendsGoing: Object.fromEntries(docs.map((d) => [d.id, (d.data.uids ?? []) as string[]])) });
     needProfiles(docs.flatMap((d) => (d.data.uids ?? []) as string[]));
+  });
+  listen(query(collection(db, 'groups'), where('members', 'array-contains', uid), limit(100)), (docs) => {
+    useMore.setState({ groups: docs.map((d) => ({ id: d.id, eventId: d.data.eventId, name: d.data.name, ownerId: d.data.ownerId, members: d.data.members ?? [], paid: d.data.paid ?? {}, createdAt: d.data.createdAt ?? '' })) });
+    needProfiles(docs.flatMap((d) => (d.data.members ?? []) as string[]));
+  });
+  listen(query(collection(db, 'loyalty'), where('uid', '==', uid), limit(200)), (docs) => {
+    useMore.setState({ loyalty: docs.map((d) => ({ hostId: d.data.hostId, uid: d.data.uid, stamps: d.data.stamps ?? 0, every: d.data.every ?? 0 })) });
   });
   listen(query(collection(db, 'credentials'), where('uid', '==', uid), limit(10)), (docs) => {
     useMore.setState((m) => ({ credentials: [...m.credentials.filter((c) => c.uid !== uid), ...docs.map((d) => d.data as Credential)] }));

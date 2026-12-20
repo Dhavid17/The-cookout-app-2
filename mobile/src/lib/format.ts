@@ -85,3 +85,12 @@ export const mi = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)} mi`;
 export const allIn = (price: number) => (price === 0 ? 0 : Math.round((price + SERVICE_FEE) * 100) / 100);
 /** "$14.50" for a plate, "Free" for free. */
 export const moneyAllIn = (price: number) => money(allIn(price));
+
+/** Last-call discount that applies right now (same rule as the server). */
+export function lastCallPct(e: { lastCall?: { pct: number; from: string } | null; end: string }, now = Date.now()) {
+  const lc = e.lastCall;
+  if (!lc || !(lc.pct > 0)) return 0;
+  return now >= new Date(lc.from).getTime() && now < new Date(e.end).getTime() ? Math.min(50, lc.pct) : 0;
+}
+/** Price of one plate after any last-call discount. */
+export const salePrice = (price: number, e: Parameters<typeof lastCallPct>[0]) => Math.round(price * (1 - lastCallPct(e) / 100) * 100) / 100;

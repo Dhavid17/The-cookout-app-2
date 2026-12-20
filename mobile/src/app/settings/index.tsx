@@ -31,6 +31,8 @@ export default function Settings() {
           <ToggleRow icon="location-outline" title="New events nearby" sub="Weekly round-up" value={me.notif.nearby} onChange={(v) => setNotif('nearby', v)} />
           <Divider />
           <ToggleRow icon="hand-left-outline" title="Requests & RSVPs" value={me.notif.requests} onChange={(v) => setNotif('requests', v)} />
+          <Divider />
+          <ListRow icon="chatbox-ellipses-outline" title="Text reminders" sub={me.smsReminders ? `On · number ending ${me.phoneLast4 ?? ''}` : 'A text the day before and 2 hours before'} onPress={() => router.push('/settings/texts')} />
         </Card>
 
         <Txt v="label" muted>Appearance</Txt>

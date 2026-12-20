@@ -4,6 +4,7 @@ import { db, nowIso } from '../lib/core';
 import { log } from '../lib/log';
 import { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, stripe } from '../lib/stripe';
 import { fulfilOrder } from '../callable/orders';
+import { fulfilSwap } from '../callable/phase2';
 import { boostWindow } from '../lib/plans';
 import { notify } from '../lib/notify';
 
@@ -41,6 +42,9 @@ export const stripeWebhook = onRequest({ secrets: [STRIPE_SECRET_KEY, STRIPE_WEB
         if (md.kind === 'order') {
           const r = await fulfilOrder({ id: pi.id, amount: pi.amount, metadata: md });
           log.info('order fulfilled', { pi: pi.id, result: r });
+        } else if (md.kind === 'swap') {
+          const r = await fulfilSwap({ id: pi.id, metadata: md });
+          log.info('swap fulfilled', { pi: pi.id, result: r });
         } else if (md.kind === 'boost') {
           const ref = db.doc(`events/${md.eventId}`);
           await db.runTransaction(async (tx) => {
@@ -63,7 +67,9 @@ export const stripeWebhook = onRequest({ secrets: [STRIPE_SECRET_KEY, STRIPE_WEB
         const piId = typeof ch.payment_intent === 'string' ? ch.payment_intent : ch.payment_intent?.id;
         if (piId && ch.refunded) {
           const t = db.doc(`tickets/pi_${piId}`);
-          if ((await t.get()).exists) await t.update({ refundedAt: nowIso() });
+          const snap = await t.get();
+          // After a swap the ticket belongs to the buyer's payment; refunding the seller doesn't void it.
+          if (snap.exists && snap.get('paymentIntentId') === piId) await t.update({ refundedAt: nowIso() });
           await db.doc(`orders/${piId}`).set({ status: 'refunded', updatedAt: nowIso() }, { merge: true });
         }
         break;

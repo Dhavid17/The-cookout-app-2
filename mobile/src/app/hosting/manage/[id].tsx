@@ -15,6 +15,7 @@ import { LiveDot } from '@/components/motion';
 import { HostVolunteers } from '@/components/Volunteers';
 import { EventTeam } from '@/components/Pros';
 import { BOOST_OPTIONS, isFeatured, isTruckOut, planAllows, useApp, useEvent, useMe } from '@/store/app';
+import { useMore } from '@/store/more';
 import { useTheme } from '@/theme/ThemeProvider';
 import { clock, fullDate, money2, relTime, revenue, shortClock, sinceWords, sold, timeRange, ago } from '@/lib/format';
 
@@ -35,6 +36,9 @@ export default function ManageEvent() {
   const [restockId, setRestockId] = useState<string | null>(null);
   const [restockQty, setRestockQty] = useState('20');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [lcOpen, setLcOpen] = useState(false);
+  const [repeatOpen, setRepeatOpen] = useState(false);
+  const [weeks, setWeeks] = useState(4);
   const P = usePoster('white');
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -333,7 +337,19 @@ export default function ManageEvent() {
         <SheetAction icon="eye-outline" label="See the event page" onPress={() => { setMenuOpen(false); router.push(`/event/${e.id}`); }} />
         <SheetAction icon="share-outline" label="Share" onPress={() => { setMenuOpen(false); void Share.share({ message: `Come through! ${e.title} — https://the-cookout-92ffe.web.app/e/${e.id}?ref=host` }); }} />
         <SheetAction icon="people-outline" label={`Team${e.cohosts?.length ? ` · ${e.cohosts.length}` : ''}`} onPress={() => { setMenuOpen(false); router.push(`/hosting/team/${e.id}`); }} />
+        <SheetAction icon="stats-chart-outline" label="Insights" onPress={() => { setMenuOpen(false); router.push(`/hosting/insights/${e.id}`); }} />
+        {live && !e.isFree && e.items.length > 0 && <SheetAction icon="flame-outline" label={e.lastCall ? `Last call · ${e.lastCall.pct}% off` : 'Last call discount'} onPress={() => { setMenuOpen(false); setLcOpen(true); }} />}
+        {e.hostId === useApp.getState().meId && ['approved', 'pending', 'draft'].includes(e.status) && !ended && <SheetAction icon="repeat-outline" label="Repeat weekly" onPress={() => { setMenuOpen(false); setRepeatOpen(true); }} />}
         {e.status !== 'cancelled' && !ended && <SheetAction icon="close-circle-outline" label="Cancel event" danger onPress={() => { setMenuOpen(false); setCancelOpen(true); }} />}
+      </Sheet>
+      <Sheet visible={lcOpen} onClose={() => setLcOpen(false)} title="Last call" sub="Sell the last plates before you pack up">
+        <Txt muted>Guests see the lower price right away. Your followers and anyone on the waitlist get a push the first time you switch it on. It ends when the event ends.</Txt>
+        <Row gap={8} style={{ flexWrap: 'wrap' }}>{[0, 20, 30, 50].map((n) => <Chip key={n} label={n ? `${n}% off` : 'Off'} active={(e.lastCall?.pct ?? 0) === n} onPress={() => { void useMore.getState().setLastCall(e.id, n); setLcOpen(false); tap('success'); }} />)}</Row>
+      </Sheet>
+      <Sheet visible={repeatOpen} onClose={() => setRepeatOpen(false)} title="Repeat weekly" sub="Same day and time, same menu">
+        <Txt muted>We copy this event to the following weeks. Each copy has its own plates and guest list, and you can edit or cancel any of them.</Txt>
+        <Row gap={8} style={{ flexWrap: 'wrap' }}>{[2, 4, 8, 12].map((n) => <Chip key={n} label={`${n} more weeks`} active={weeks === n} onPress={() => setWeeks(n)} />)}</Row>
+        <Button title={`Add ${weeks} weeks`} icon="repeat" onPress={async () => { const ids = await useMore.getState().repeatEvent(e.id, weeks); setRepeatOpen(false); if (ids.length) tap('success'); }} />
       </Sheet>
       <ConfirmSheet visible={cancelOpen} onClose={() => setCancelOpen(false)} danger title="Cancel this event?" body={`Everyone with a ticket or RSVP gets notified${e.items.length ? ' and paid plates are refunded automatically' : ''}. This can’t be undone.`} confirm="Cancel event" onConfirm={() => { useApp.getState().cancelEvent(e.id); tap('warning'); }} />
       <Sheet visible={roleOpen} onClose={() => setRoleOpen(false)} title="New volunteer role">

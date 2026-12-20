@@ -1,6 +1,6 @@
 import { VolunteerSection } from '@/components/Volunteers';
 import { EventTeam } from '@/components/Pros';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Linking, Modal, Platform, Pressable, Share, View, useWindowDimensions } from 'react-native';
 import Animated, { Extrapolation, FadeInDown, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -14,17 +14,22 @@ import { useSaved } from '@/components/EventBits';
 import { useApp, useEvent, useMe, useUser } from '@/store/app';
 import { useTheme } from '@/theme/ThemeProvider';
 import { palette } from '@/theme/tokens';
-import { fullDate, money, platesLeft, relTime, timeRange, ago, allIn } from '@/lib/format';
+import { fullDate, money, platesLeft, relTime, timeRange, ago, allIn, lastCallPct, salePrice } from '@/lib/format';
 import { directionsUrl } from '@/services/location';
 import { addToCalendar } from '@/services/calendar';
 import { DietChips, FollowButton, PromoVideo, SlotPicker } from '@/components/Extras';
 import { TruckPage } from '@/components/TruckPage';
-import { FriendsGoing, TrustBadges } from '@/components/Trust';
+import { FriendsGoing, LoyaltyCardView, TrustBadges } from '@/components/Trust';
+import { usePay } from '@/services/payments';
+import { LIVE } from '@/services/config';
 import { Sheet } from '@/components/Sheet';
-import { useFriendIds, useFriendsGoing, useMore } from '@/store/more';
+import { useFriendIds, useFriendsGoing, useLoyalty, useMore } from '@/store/more';
 
 export default function EventPage() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, ref } = useLocalSearchParams<{ id: string; ref?: string }>();
+  const pay = usePay();
+  const [swapBusy, setSwapBusy] = useState(false);
+  useEffect(() => { if (id) useMore.getState().logView(id, typeof ref === 'string' && /^[a-z0-9_-]{1,20}$/.test(ref) ? ref : 'app'); }, [id, ref]);
   const e = useEvent(id);
   const me = useMe()!;
   const host = useUser(e?.hostId);
@@ -43,6 +48,7 @@ export default function EventPage() {
   const friendIds = useFriendIds();
   const [inviteOpen, setInviteOpen] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
+  const loyalty = useLoyalty(useEvent(id)?.hostId);
 
   const y = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({ onScroll: (ev) => { y.value = ev.contentOffset.y; } });
@@ -71,6 +77,22 @@ export default function EventPage() {
   const attended = myTickets.length > 0;
   const truckLive = e.category === 'Food Truck' && e.truck?.live;
 
+  const lc = lastCallPct(e);
+  const buySwap = async () => {
+    setSwapBusy(true);
+    const r = await pay({ kind: 'swap', amount: 0, label: e.title, eventId: e.id });
+    setSwapBusy(false);
+    if (!r.ok) { if (!r.cancelled) useApp.getState().showToast(r.error, 'error'); return; }
+    tap('success');
+    if (!LIVE) { const t = useMore.getState().buySwapDemo(e.id); if (t) router.push(`/ticket/${t.id}`); return; }
+    useApp.getState().showToast('Paid. Your plate shows up in Tickets in a moment.');
+    router.push('/tickets');
+  };
+  const startGroup = async () => {
+    const gid = await useMore.getState().createGroup(e.id, `${me.name.split(' ')[0]}’s group`);
+    if (gid) router.push(`/group/${gid}`);
+  };
+
   const toCalendar = async () => {
     const r = await addToCalendar({ title: e.title, start: e.start, end: e.end, location: gated ? undefined : `${e.venue.name}, ${e.venue.address}`, notes: `${host.groupName ?? host.name} on The Cookout App` });
     if (r === 'saved') tap('success');
@@ -95,6 +117,10 @@ export default function EventPage() {
     }
     if (e.isFree || e.items.length === 0) {
       return <Button title={going ? 'You’re going ✓  ·  Cancel RSVP' : 'RSVP — it’s free'} kind={going ? 'secondary' : 'primary'} onPress={() => { tap(going ? 'light' : 'success'); useApp.getState().toggleRsvp(e.id); }} />;
+    }
+    if (left === 0 && (e.swapsOpen ?? 0) > 0) {
+      const face = Math.min(...e.items.map((i) => allIn(i.price)));
+      return <Button title={`Get a swapped plate · from ${money(face)}`} icon="swap-horizontal" loading={swapBusy} onPress={buySwap} />;
     }
     if (left === 0) {
       const waiting = !!e.waitlist?.includes(me.id);
@@ -183,6 +209,15 @@ export default function EventPage() {
             </View>
           )}
 
+          {lc > 0 && !ended && (
+            <Card style={{ flexDirection: 'row', gap: 12, alignItems: 'center', backgroundColor: palette.ember }} accessibilityLiveRegion="polite">
+              <Ionicons name="flame" size={24} color="#fff" />
+              <View style={{ flex: 1 }}><Txt v="h3" color="#fff">Last call: {lc}% off</Txt><Txt v="small" color="#fff">Until {new Date(e.end).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} or until they’re gone. {left} left.</Txt></View>
+            </Card>
+          )}
+
+          {loyalty && <LoyaltyCardView {...loyalty} hostName={host.groupName ?? host.name} />}
+
           {e.items.length > 0 && (
             <View style={{ gap: 12 }}>
               <Row style={{ justifyContent: 'space-between' }}><Txt v="h2">Menu & prices</Txt>{left > 0 && <Txt v="small" color={c.accent}>{left} left</Txt>}</Row>
@@ -196,7 +231,11 @@ export default function EventPage() {
                           <Txt v="h3">{it.name}</Txt>
                           {!!it.description && <Txt v="small" muted>{it.description}</Txt>}
                         </View>
-                        <View style={{ alignItems: 'flex-end' }}><Txt v="h2">{money(allIn(it.price))}</Txt><Txt v="small" muted>incl. fees</Txt></View>
+                        <View style={{ alignItems: 'flex-end' }}>
+                          {lc > 0 && !ended && <Txt v="small" muted style={{ textDecorationLine: 'line-through' }}>{money(allIn(it.price))}</Txt>}
+                          <Txt v="h2" color={lc > 0 && !ended ? palette.ember : undefined}>{money(allIn(salePrice(it.price, e)))}</Txt>
+                          <Txt v="small" muted>incl. fees</Txt>
+                        </View>
                       </Row>
                       <Row gap={10}>
                         <View style={{ flex: 1, height: 6, backgroundColor: c.surfaceAlt, borderRadius: 3, overflow: 'hidden' }}>
@@ -210,6 +249,9 @@ export default function EventPage() {
                 })}
               </Card>
               <Txt v="small" muted>Prices include the $2.50 service fee. What you see is what you pay.</Txt>
+              {!isOwner && !ended && !gated && !e.isFree && left > 0 && e.status === 'approved' && (
+                <Button small kind="secondary" title="Order with a group" icon="people-outline" onPress={startGroup} />
+              )}
             </View>
           )}
 

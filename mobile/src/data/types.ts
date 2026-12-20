@@ -44,6 +44,11 @@ export type User = {
   badges?: Badge[];
   /** How the host sells food, which decides which documents apply. */
   sellerType?: SellerType;
+  /** Host's loyalty card: buy `every` plates, get one free. */
+  loyalty?: { every: number } | null;
+  /** Text reminders the day before and 2 hours before (number confirmed by code). */
+  smsReminders?: boolean;
+  phoneLast4?: string;
   /** Friends can see which events you're going to. On unless turned off. */
   showGoing?: boolean;
   joinedAt: string;
@@ -153,6 +158,8 @@ export type SaleItem = {
   allergens?: string;
   /** Which of the nine major allergens the dish contains. */
   allergenTags?: Allergen[];
+  /** When the last one sold (host insights). */
+  soldOutAt?: string;
 };
 
 export const DIET_TAGS = ['vegan', 'vegetarian', 'halal', 'gluten-free', 'dairy-free', 'nut-free', 'spicy'] as const;
@@ -197,6 +204,12 @@ export type CookoutEvent = {
   volunteerRoles: VolunteerRole[];
   /** Booked professionals working this event. */
   team?: TeamMember[];
+  /** Last call: a discount the host switches on near the end. */
+  lastCall?: { pct: number; from: string } | null;
+  /** Plates people can't use, up for others at face value. */
+  swapsOpen?: number;
+  /** Shared by the weekly copies of one event. */
+  seriesId?: string;
   /** People helping run this event: managers can edit, door helpers can scan tickets. */
   cohosts?: Cohost[];
   rsvps: string[];
@@ -227,6 +240,12 @@ export type Ticket = {
   slotId?: string;
   slotStart?: string;
   refundedAt?: string;
+  /** Up for swap: someone else can buy it at face value and this holder is refunded. */
+  swap?: { status: 'open'; at: string } | null;
+  /** Paid as part of a group order. */
+  groupId?: string | null;
+  /** Loyalty reward taken off this order. */
+  reward?: number;
 };
 
 export type JoinRequest = { id: string; eventId: string; userId: string; note: string; status: 'pending' | 'accepted' | 'declined'; createdAt: string };
@@ -251,3 +270,6 @@ export type Report = {
 };
 
 export type SupportTicket = { id: string; userId: string; subject: string; body: string; createdAt: string };
+
+export type Group = { id: string; eventId: string; name: string; ownerId: string; members: string[]; paid: Record<string, number>; createdAt: string };
+export type LoyaltyCard = { hostId: string; uid: string; stamps: number; every: number };

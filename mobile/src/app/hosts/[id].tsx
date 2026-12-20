@@ -1,4 +1,5 @@
-import { TrustBadges } from '@/components/Trust';
+import { LoyaltyCardView, TrustBadges } from '@/components/Trust';
+import { useLoyalty } from '@/store/more';
 import React, { useState } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { Extrapolation, FadeInDown, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -17,6 +18,7 @@ import { FollowButton } from '@/components/Extras';
 export default function HostProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const host = useUser(id);
+  const loyalty = useLoyalty(id);
   const me = useMe()!;
   const { c } = useTheme();
   const { width } = useWindowDimensions();
@@ -58,6 +60,7 @@ export default function HostProfile() {
             </Row>
             {!!host.bio && <Txt muted>{host.bio}</Txt>}
           </View>
+          {loyalty && <LoyaltyCardView {...loyalty} hostName={host.groupName ?? host.name} />}
           <Row gap={10}>
             <Card style={{ flex: 1, alignItems: 'center', padding: 12 }}><Txt v="h1">{upcoming.length}</Txt><Txt v="small" muted>Upcoming</Txt></Card>
             <Card style={{ flex: 1, alignItems: 'center', padding: 12 }}><Txt v="h1">{followers}</Txt><Txt v="small" muted>Followers</Txt></Card>
