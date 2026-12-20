@@ -197,7 +197,7 @@ test('Discover: trucks banner, On top this week, Tonight, and the new tab bar', 
   expect(screen.getByText(/Trucks out\s+right now/i)).toBeTruthy();
   expect(screen.getByText('On top this week')).toBeTruthy();
   expect(screen.getAllByText('Oxtail Saturday').length).toBeGreaterThan(0);
-  expect(screen.getByText(/^Tonight · /)).toBeTruthy();
+  expect(screen.getByText(/^Tonight for you · /)).toBeTruthy();
   for (const t of ['Discover', 'Tickets', 'Inbox', 'You']) expect(screen.getAllByText(t).length).toBeGreaterThan(0);
   expect(screen.queryByText('Search')).toBeNull();
   await tap('See the map');

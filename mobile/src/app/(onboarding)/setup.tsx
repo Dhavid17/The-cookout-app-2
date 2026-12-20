@@ -46,7 +46,7 @@ export default function Setup() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={{ paddingHorizontal: 24, paddingTop: 12, gap: 14 }}>
           <Row style={{ justifyContent: 'space-between' }}>
-            <Pressable disabled={step === 0} onPress={() => setStep(step - 1)} hitSlop={12} style={{ opacity: step === 0 ? 0 : 1 }}>
+            <Pressable accessibilityRole="button" disabled={step === 0} onPress={() => setStep(step - 1)} hitSlop={12} style={{ opacity: step === 0 ? 0 : 1 }}>
               <Ionicons name="arrow-back" size={24} color={c.ink} />
             </Pressable>
             <Txt v="label" muted>Step {step + 1} of 3</Txt>

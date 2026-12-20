@@ -16,6 +16,7 @@ export * from './callable/team';
 export * from './callable/trust';
 export * from './callable/friends';
 export * from './callable/phase2';
+export * from './callable/phase3';
 export * from './http/stripeWebhook';
 export * from './http/share';
 export * from './http/wallet';

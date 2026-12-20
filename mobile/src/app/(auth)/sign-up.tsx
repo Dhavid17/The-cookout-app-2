@@ -53,7 +53,7 @@ export default function SignUp() {
       <Txt v="small" muted center>By creating an account you agree to our <Txt v="small" color={c.accent} onPress={() => router.push('/settings/legal')}>Terms and Privacy Policy</Txt>.</Txt>
       <Row style={{ justifyContent: 'center' }} gap={4}>
         <Txt muted>Already have an account?</Txt>
-        <Link href="/sign-in" asChild><Pressable hitSlop={8}><Txt v="bodyStrong" color={c.accent}>Sign in</Txt></Pressable></Link>
+        <Link href="/sign-in" asChild><Pressable accessibilityRole="button" hitSlop={8}><Txt v="bodyStrong" color={c.accent}>Sign in</Txt></Pressable></Link>
       </Row>
     </AuthShell>
   );

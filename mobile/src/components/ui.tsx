@@ -334,7 +334,7 @@ export function Section({ title, action, onAction, children, style }: { title: s
     <View style={[{ gap: 12 }, style]}>
       <Row style={{ justifyContent: 'space-between' }}>
         <Txt v="h2">{title}</Txt>
-        {action && <Pressable onPress={onAction} hitSlop={8}><Txt v="bodyStrong" color={c.accent}>{action}</Txt></Pressable>}
+        {action && <Pressable accessibilityRole="button" onPress={onAction} hitSlop={8}><Txt v="bodyStrong" color={c.accent}>{action}</Txt></Pressable>}
       </Row>
       {children}
     </View>

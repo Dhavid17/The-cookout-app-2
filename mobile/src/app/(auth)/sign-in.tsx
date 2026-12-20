@@ -56,11 +56,11 @@ export default function SignIn() {
         right={<Pressable onPress={() => setShow(!show)} hitSlop={10} accessibilityLabel={show ? 'Hide password' : 'Show password'}><Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={20} color={c.muted} /></Pressable>}
         onSubmitEditing={submit}
       />
-      <Link href="/forgot" asChild><Pressable hitSlop={8} style={{ alignSelf: 'flex-end' }}><Txt v="bodyStrong" color={c.accent}>Forgot password?</Txt></Pressable></Link>
+      <Link href="/forgot" asChild><Pressable accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'flex-end' }}><Txt v="bodyStrong" color={c.accent}>Forgot password?</Txt></Pressable></Link>
       <Button title="Sign in" onPress={submit} loading={loading} />
       <Row style={{ justifyContent: 'center' }} gap={4}>
         <Txt muted>New here?</Txt>
-        <Link href="/sign-up" asChild><Pressable hitSlop={8}><Txt v="bodyStrong" color={c.accent}>Create an account</Txt></Pressable></Link>
+        <Link href="/sign-up" asChild><Pressable accessibilityRole="button" hitSlop={8}><Txt v="bodyStrong" color={c.accent}>Create an account</Txt></Pressable></Link>
       </Row>
       {SHOW_DEMO_TOOLS && <View style={{ marginTop: 10, padding: 14, borderRadius: 16, borderWidth: 1, borderStyle: 'dashed', borderColor: c.line, gap: 10 }}>
         <Txt v="label" muted>Demo accounts · password “cookout”</Txt>

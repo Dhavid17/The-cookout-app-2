@@ -46,7 +46,7 @@ export default function Intro() {
           {PAGES.map((_, k) => <Dot key={k} k={k} x={x} width={width} />)}
         </Row>
         <Row gap={12}>
-          {i < 2 && <Pressable onPress={done} hitSlop={12} style={{ paddingHorizontal: 8 }}><Txt v="bodyStrong" color={palette.paperDeep}>Skip</Txt></Pressable>}
+          {i < 2 && <Pressable accessibilityRole="button" onPress={done} hitSlop={12} style={{ paddingHorizontal: 8 }}><Txt v="bodyStrong" color={palette.paperDeep}>Skip</Txt></Pressable>}
           <Button
             style={{ flex: 1 }}
             title={i < 2 ? 'Next' : 'Get started'}

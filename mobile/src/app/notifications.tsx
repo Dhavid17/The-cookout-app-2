@@ -20,7 +20,7 @@ export default function Notifications() {
   useEffect(() => () => useApp.getState().markNotifRead(), []);
   return (
     <Screen>
-      <Header title="Notifications" sub={unread ? `${unread} new` : 'All caught up'} right={unread ? <Pressable onPress={() => useApp.getState().markNotifRead()} hitSlop={8}><Txt v="bodyStrong" color={c.accent}>Mark read</Txt></Pressable> : null} />
+      <Header title="Notifications" sub={unread ? `${unread} new` : 'All caught up'} right={unread ? <Pressable accessibilityRole="button" onPress={() => useApp.getState().markNotifRead()} hitSlop={8}><Txt v="bodyStrong" color={c.accent}>Mark read</Txt></Pressable> : null} />
       <ScrollView contentContainerStyle={{ padding: 20, gap: 10, paddingBottom: 40 }}>
         {list.length === 0 ? <Empty icon="notifications-outline" title="Quiet for now" body="Messages, event changes and new cookouts nearby will show up here." /> : list.map((n, i) => (
           <Animated.View key={n.id} entering={FadeInDown.delay(i * 40)}>

@@ -1,3 +1,4 @@
+import { templateListing } from './listing';
 import { roleOf, canDoor, canManage } from './team';
 import { allInFrom, lastCallPct, loyaltyReady, weeklyCopies } from './plans';
 import { zip } from './zip';
@@ -229,5 +230,17 @@ describe('phase 2 pricing', () => {
     expect([loyaltyReady(4, 5), loyaltyReady(5, 5), loyaltyReady(9, undefined)]).toEqual([false, true, false]);
     const w = weeklyCopies('2026-12-20T18:00:00.000Z', '2026-12-20T21:00:00.000Z', 2);
     expect(w).toEqual([{ start: '2026-12-27T18:00:00.000Z', end: '2026-12-27T21:00:00.000Z' }, { start: '2027-01-03T18:00:00.000Z', end: '2027-01-03T21:00:00.000Z' }]);
+  });
+});
+
+describe('listing writer fallback', () => {
+  it('writes a usable listing with no AI and no dashes', () => {
+    const r = templateListing({ category: 'Food', items: [{ name: 'Oxtail plate', price: 22 }, { name: 'Peach cobbler', price: 6 }], venue: 'West End Park', notes: 'Sunday after church', tone: 'hype' });
+    expect(r.title).toBe('Oxtail plate day');
+    expect(r.title.length).toBeLessThanOrEqual(40);
+    expect(r.tagline.length).toBeLessThanOrEqual(50);
+    expect(r.description).toContain('West End Park');
+    expect(r.description).toContain('oxtail plate, peach cobbler');
+    expect(r.description).not.toMatch(/[\u2013\u2014]/);
   });
 });

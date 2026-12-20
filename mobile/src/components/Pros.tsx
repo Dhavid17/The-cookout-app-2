@@ -60,7 +60,7 @@ export function EventTeam({ e, host }: { e: { id: string; team?: { proId: string
     <View style={{ gap: 10 }}>
       <Row style={{ justifyContent: 'space-between' }}>
         <Txt v="h2">{host ? 'Your team' : 'The crew'}</Txt>
-        {host && !ended && <Pressable onPress={() => router.push(`/pros?event=${e.id}`)} hitSlop={8}><Txt v="bodyStrong" color={c.accent}>Find a pro</Txt></Pressable>}
+        {host && !ended && <Pressable accessibilityRole="button" onPress={() => router.push(`/pros?event=${e.id}`)} hitSlop={8}><Txt v="bodyStrong" color={c.accent}>Find a pro</Txt></Pressable>}
       </Row>
       {team.map((m) => (
         <PressableScale key={m.proId} onPress={() => router.push(`/pros/${m.proId}`)} scaleTo={0.98} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 18, backgroundColor: c.surfaceAlt }}>
@@ -72,7 +72,7 @@ export function EventTeam({ e, host }: { e: { id: string; team?: { proId: string
         </PressableScale>
       ))}
       {host && team.length === 0 && <Txt muted>Book a DJ, planner, photographer or caterer for this event. They show on your event page once they accept.</Txt>}
-      {host && waiting > 0 && <Pressable onPress={() => router.push('/pros/bookings?tab=sent')}><Txt v="small" color={c.accent}>{waiting} booking request{waiting === 1 ? '' : 's'} waiting for an answer</Txt></Pressable>}
+      {host && waiting > 0 && <Pressable accessibilityRole="button" onPress={() => router.push('/pros/bookings?tab=sent')}><Txt v="small" color={c.accent}>{waiting} booking request{waiting === 1 ? '' : 's'} waiting for an answer</Txt></Pressable>}
     </View>
   );
 }

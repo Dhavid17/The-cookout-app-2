@@ -52,6 +52,8 @@ export const eventInput = z.object({
   start: isoDate,
   end: isoDate,
   venue: z.object({ name: text(1, 80), address: text(5, 160), lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }),
+  /** Neighborhood shown on the event and used for area pages. Defaults to the host's area. */
+  area: text(2, 40).optional(),
   capacity: z.number().int().min(1).max(100000),
   items: z.array(saleItem).max(10),
   isFree: z.boolean(),

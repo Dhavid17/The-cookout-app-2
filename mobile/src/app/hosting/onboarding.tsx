@@ -92,7 +92,7 @@ export default function HostOnboarding() {
                   <Txt color={palette.paperDeep}>${PLAN_PRICES[who ?? 'individual'].gold}/mo · sell plates & tickets, take donations</Txt>
                 </PressableScale>
               )}
-              <Pressable onPress={() => router.replace(`/hosting/create?id=${draft.id}`)} style={{ padding: 12 }}><Txt v="bodyStrong" color={palette.paperDeep} center>Stay on Free for now</Txt></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => router.replace(`/hosting/create?id=${draft.id}`)} style={{ padding: 12 }}><Txt v="bodyStrong" color={palette.paperDeep} center>Stay on Free for now</Txt></Pressable>
             </Animated.View>
           ) : null}
         </ScrollView>

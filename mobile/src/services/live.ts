@@ -13,7 +13,8 @@ import {
 import { fb } from './firebase';
 import { useApp } from '@/store/app';
 import { useMore } from '@/store/more';
-import type { AppNotification, Booking, CookoutEvent, Credential, JoinRequest, Message, ProProfile, ProReview, Report, Review, Thread, Ticket, User, VolunteerApp } from '@/data/types';
+import { useCommunity } from '@/store/community';
+import type { AppNotification, Booking, CateringRequest, CookoutEvent, Credential, JoinRequest, Message, ProProfile, ProReview, Report, Review, Thread, Ticket, User, VolunteerApp } from '@/data/types';
 
 const undef = <T extends Record<string, unknown>>(o: T): T => {
   // Firestore stores "no value" as null; the app's types use undefined.
@@ -28,7 +29,7 @@ export const toEvent = (id: string, d: DocumentData): CookoutEvent => undef({
   capacity: d.capacity ?? 0, items: d.items ?? [], isFree: !!d.isFree, isPrivate: !!d.isPrivate, donations: !!d.donations,
   status: d.status, adminNote: d.adminNote, flyer: d.flyer ?? { palette: 0, motif: 'sun' }, coverUri: d.coverUri, videoUri: d.videoUri,
   featuredUntil: d.featuredUntil, featuredFrom: d.featuredFrom ?? undefined, truck: d.truck, volunteerRoles: d.volunteerRoles ?? [], rsvps: d.rsvps ?? [],
-  pickupSlots: d.pickupSlots ?? [], waitlistCount: d.waitlistCount ?? 0, waitlist: [], team: d.team ?? [], cohosts: d.cohosts ?? [], lastCall: d.lastCall ?? null, swapsOpen: d.swapsOpen ?? 0, seriesId: d.seriesId, createdAt: d.createdAt ?? '', updatedAt: d.updatedAt ?? '',
+  pickupSlots: d.pickupSlots ?? [], waitlistCount: d.waitlistCount ?? 0, waitlist: [], team: d.team ?? [], cohosts: d.cohosts ?? [], area: d.area ?? undefined, lastCall: d.lastCall ?? null, swapsOpen: d.swapsOpen ?? 0, seriesId: d.seriesId, createdAt: d.createdAt ?? '', updatedAt: d.updatedAt ?? '',
 });
 
 export const toPro = (id: string, d: DocumentData): ProProfile => undef({
@@ -41,7 +42,7 @@ export const toPro = (id: string, d: DocumentData): ProProfile => undef({
 const toTicket = (id: string, d: DocumentData): Ticket => undef({
   id, code: d.code, eventId: d.eventId, userId: d.userId, kind: d.kind, lines: d.lines ?? [], subtotal: d.subtotal ?? 0, fee: d.fee ?? 0,
   total: d.total ?? 0, createdAt: d.createdAt, checkedInAt: d.checkedInAt, slotId: d.slotId, slotStart: d.slotStart, refundedAt: d.refundedAt,
-  swap: d.swap?.status === 'open' ? { status: 'open', at: d.swap.at } : null, groupId: d.groupId ?? null, reward: d.reward ?? 0,
+  swap: d.swap?.status === 'open' ? { status: 'open', at: d.swap.at } : null, groupId: d.groupId ?? null, reward: d.reward ?? 0, prepStatus: d.prepStatus,
 });
 
 /** A public profile (no email, plan or Stripe status) shaped as a User so screens can show names and avatars. */
@@ -61,6 +62,7 @@ export const toMe = (id: string, d: DocumentData): User => undef({
   hostRating: d.hostRating, hostReviewCount: d.hostReviewCount, volunteerProfile: d.volunteerProfile,
   idVerified: d.idVerified === true, badges: d.badges ?? [], sellerType: d.sellerType, showGoing: d.showGoing,
   loyalty: d.loyalty ?? null, smsReminders: d.smsReminders === true, phoneLast4: d.phoneLast4,
+  feeCredits: d.feeCredits ?? 0, referrals: d.referrals ?? 0, referredBy: d.referredBy, followAreas: d.followAreas ?? [], lang: d.lang,
 });
 
 // ---- merging several listeners into one list ----
@@ -147,6 +149,15 @@ export function startLiveSync(uid: string) {
   });
   evListen('public', where('status', 'in', ['approved', 'cancelled']), orderBy('start', 'desc'), limit(400));
   evListen('mine', where('hostId', '==', uid), limit(200));
+  // Catering: open requests to quote on, and my own requests.
+  const putCatering = (docs: { id: string; data: DocumentData }[]) => useCommunity.setState((m) => {
+    const byId = new Map(m.catering.map((x) => [x.id, x]));
+    docs.forEach((d) => byId.set(d.id, { id: d.id, ...(d.data as Omit<CateringRequest, 'id'>) }));
+    return { catering: [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) };
+  });
+  listen(query(collection(db, 'catering'), where('status', '==', 'open'), orderBy('createdAt', 'desc'), limit(100)), putCatering);
+  listen(query(collection(db, 'catering'), where('uid', '==', uid), limit(50)), putCatering);
+
   // Events I help run as a co-host or at the door.
   evListen('team', where('cohostIds', 'array-contains', uid), limit(100));
 

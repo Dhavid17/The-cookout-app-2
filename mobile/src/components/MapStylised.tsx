@@ -20,7 +20,7 @@ export function MapStylised({ center, markers = [], height = 220, radius = 20, p
   });
   const all = pin ? [...markers, { id: '__pin', ...pin, title: 'Venue', color: '#1B1410' }] : markers;
   return (
-    <Pressable
+    <Pressable accessibilityLabel="Map. Tap to drop the pin."
       onLayout={(e) => setW(e.nativeEvent.layout.width)}
       onPress={pin ? (e) => {
         const { locationX, locationY } = e.nativeEvent;
@@ -38,7 +38,7 @@ export function MapStylised({ center, markers = [], height = 220, radius = 20, p
       {all.map((m) => {
         const p = project(m.lat, m.lng);
         return (
-          <Pressable key={m.id} onPress={() => onMarkerPress?.(m.id)} style={{ position: 'absolute', left: p.x - 50, top: p.y - 34, width: 100, alignItems: 'center' }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={m.title} key={m.id} onPress={() => onMarkerPress?.(m.id)} style={{ position: 'absolute', left: p.x - 50, top: p.y - 34, width: 100, alignItems: 'center' }}>
             <View style={{ backgroundColor: m.color ?? '#F5267F', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 13, flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 2, borderColor: '#FFF9F0' }}>
               <Ionicons name={('icon' in m && m.icon) || 'flame'} size={12} color="#FFF9F0" />
               {!!m.title && <Text style={{ color: '#FFF9F0', fontFamily: fonts.bodySemi, fontSize: 11 }} numberOfLines={1}>{m.title}</Text>}

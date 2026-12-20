@@ -1,3 +1,7 @@
+import { useT } from '@/lib/i18n';
+import { rankForYou } from '@/lib/forYou';
+import { useFriendIds, useMore } from '@/store/more';
+import { LIVE } from '@/services/config';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 import { format, isSameDay } from 'date-fns';
@@ -36,6 +40,11 @@ const interestToCategory: Record<string, string[]> = {
 export default function Discover() {
   const { c } = useTheme();
   const me = useMe()!;
+  const t = useT();
+  const savedIds = useApp((s) => s.saved[s.meId ?? ""] ?? []);
+  const tickets = useApp((s) => s.tickets);
+  const friendIds = useFriendIds();
+  const friendsGoingMap = useMore((s) => s.friendsGoing);
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ tour?: string; filter?: string }>();
@@ -93,7 +102,15 @@ export default function Discover() {
   const now = new Date();
   const trucksOut = live.filter((e) => isTruckOut(e));
   const trucksLater = events.filter((e) => isTruckLaterToday(e, now) && !blockedHosts.includes(e.hostId));
-  const tonight = list.filter((e) => isSameDay(new Date(e.start), now) || (new Date(e.start) <= now && new Date(e.end) > now));
+  const tonightRaw = list.filter((e) => isSameDay(new Date(e.start), now) || (new Date(e.start) <= now && new Date(e.end) > now));
+  // Tonight for you: friends going, hosts you follow, what you like, close by.
+  const ranked = rankForYou(tonightRaw, {
+    me, saved: savedIds,
+    friendsGoing: (eid) => (LIVE ? (friendsGoingMap[eid] ?? []).filter((u) => friendIds.includes(u)).length : tickets.filter((t) => t.eventId === eid && friendIds.includes(t.userId)).map((t) => t.userId).filter((u, k, a) => a.indexOf(u) === k).length),
+    milesAway: pos ? (e) => miles(pos, e.truck && isTruckOut(e) ? e.truck : e.venue) : undefined,
+  });
+  const tonight = ranked.map((r) => r.e);
+  const whyFor = Object.fromEntries(ranked.map((r) => [r.e.id, r.why]));
   const tonightShown = allTonight ? tonight : tonight.slice(0, 4);
   const coming = list.filter((e) => !tonight.includes(e));
   const current = coming[Math.min(idx, coming.length - 1)];
@@ -134,7 +151,7 @@ export default function Discover() {
             <Pressable onPress={() => router.push('/search')} accessibilityRole="search" accessibilityLabel="Find plates, trucks and hosts"
               style={({ pressed }) => ({ flex: 1, height: 50, borderRadius: 25, backgroundColor: P.card, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, opacity: pressed ? 0.9 : 1, ...shadow })}>
               <Ionicons name="search" size={19} color={P.ink} />
-              <Body color={P.muted} size={15} style={{ flex: 1 }}>Plates, trucks, hosts · {(me.area || 'near you').split(',')[0]}</Body>
+              <Body color={P.muted} size={15} style={{ flex: 1 }}>{t('Plates, trucks, hosts')} · {(me.area || t('near you')).split(',')[0]}</Body>
             </Pressable>
             <Pressable onPress={() => router.push('/notifications')} accessibilityRole="button" accessibilityLabel={unreadNotifs ? `Notifications, ${unreadNotifs} new` : 'Notifications'}
               style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: P.card, alignItems: 'center', justifyContent: 'center', ...shadow }}>
@@ -146,9 +163,9 @@ export default function Discover() {
             <Pressable onPress={() => router.push('/trucks')} accessibilityRole="button" accessibilityLabel={`${trucksOut.length} trucks out right now. See the map.`}
               style={({ pressed }) => ({ position: 'absolute', left: 16, right: 16, bottom: 14, height: 56, borderRadius: 28, backgroundColor: P.isDark ? '#F7EFF2' : POSTER.ink, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 18, paddingRight: 8, opacity: pressed ? 0.92 : 1, ...shadow })}>
               <Headline color={P.isDark ? POSTER.hot : '#FF6FA8'} size={32}>{trucksOut.length}</Headline>
-              <Body color={P.isDark ? POSTER.ink : '#F7EFF2'} bold size={15} style={{ flex: 1 }}>{trucksOut.length ? `Truck${trucksOut.length === 1 ? '' : 's'} out right now` : 'Trucks out later today'}</Body>
+              <Body color={P.isDark ? POSTER.ink : '#F7EFF2'} bold size={15} style={{ flex: 1 }}>{trucksOut.length ? t(trucksOut.length === 1 ? 'Truck out right now' : 'Trucks out right now') : t('Trucks out later today')}</Body>
               <View style={{ backgroundColor: P.accent, borderRadius: 20, paddingHorizontal: 16, height: 40, justifyContent: 'center' }}>
-                <Body color={P.accentInk} bold size={15}>See the map</Body>
+                <Body color={P.accentInk} bold size={15}>{t('See the map')}</Body>
               </View>
             </Pressable>
           )}
@@ -173,7 +190,7 @@ export default function Discover() {
 
         {featured.length > 0 && (
           <View style={{ paddingTop: 24 }}>
-            {sectionHead('On top this week', `${featured.length} pinned`)}
+            {sectionHead(t('On top this week'), `${featured.length} pinned`)}
             <Animated.ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 14 }}>
               {featured.map((e) => <OnTopCard key={e.id} event={e} width={Math.min(width * 0.8, 380)} onPress={() => router.push(`/event/${e.id}`)} />)}
             </Animated.ScrollView>
@@ -182,7 +199,7 @@ export default function Discover() {
 
         {tonight.length > 0 && (
           <View style={{ paddingTop: 28 }}>
-            {sectionHead(`Tonight · ${format(now, 'EEE, MMM d')}`, tonight.length > 4 ? (allTonight ? 'Less' : 'See all') : `${tonight.length} event${tonight.length === 1 ? '' : 's'}`, tonight.length > 4 ? () => setAllTonight(!allTonight) : undefined)}
+            {sectionHead(`${t('Tonight for you')} · ${format(now, 'EEE, MMM d')}`, tonight.length > 4 ? (allTonight ? t('Less') : t('See all')) : `${tonight.length} event${tonight.length === 1 ? '' : 's'}`, tonight.length > 4 ? () => setAllTonight(!allTonight) : undefined)}
             <View style={{ paddingHorizontal: 16, gap: 10 }}>
               {tonightShown.map((e) => (
                 <Pressable key={e.id} onPress={() => router.push(`/event/${e.id}`)} accessibilityRole="button" accessibilityLabel={`${e.title}, ${priceLabel(e)}`}
@@ -190,6 +207,7 @@ export default function Discover() {
                   <DuoPhoto event={e} width={76} height={76} style={{ borderRadius: 16 }} />
                   <View style={{ flex: 1, gap: 3 }}>
                     <Body color={P.ink} bold size={17} style={{ lineHeight: 22 }}>{e.title}</Body>
+                    {!!whyFor[e.id] && <Body color={P.isDark ? c.accentEnd : POSTER.hot} bold size={12.5}>{t(whyFor[e.id]!)}</Body>}
                     <Body color={P.muted} size={13.5} style={{ lineHeight: 19 }}>{e.venue.name || 'Venue TBA'} · {shortClock(e.start).replace(/ (AM|PM)$/, (m) => (shortClock(e.end).endsWith(m.trim()) ? '' : m))} to {shortClock(e.end)}{pos ? ` · ${mi(miles(pos, e.truck && isTruckOut(e) ? e.truck : e.venue))}` : ''}</Body>
                   </View>
                   <View style={{ minWidth: 54, height: 34, borderRadius: 17, paddingHorizontal: 12, backgroundColor: P.card, alignItems: 'center', justifyContent: 'center' }}>
@@ -203,9 +221,9 @@ export default function Discover() {
 
         <View style={{ marginTop: 30, gap: 14 }}>
           <View style={{ paddingHorizontal: 20, gap: 12 }}>
-            <Body color={P.ink} bold size={20} style={{ fontFamily: fonts.displayBold, lineHeight: 26 }}>Coming up near you</Body>
+            <Body color={P.ink} bold size={20} style={{ fontFamily: fonts.displayBold, lineHeight: 26 }}>{t('Coming up near you')}</Body>
             <View ref={toggleRef} collapsable={false}>
-              <Segmented value={view} onChange={setView} options={[{ value: 'flyer', label: 'Flyers', icon: 'albums-outline' }, { value: 'board', label: 'Board', icon: 'list-outline' }]} />
+              <Segmented value={view} onChange={setView} options={[{ value: 'flyer', label: t('Flyers'), icon: 'albums-outline' }, { value: 'board', label: t('Board'), icon: 'list-outline' }]} />
             </View>
           </View>
 

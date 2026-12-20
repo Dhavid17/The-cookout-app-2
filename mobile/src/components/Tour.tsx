@@ -74,7 +74,7 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
               <Txt v="h2">{step.title}</Txt>
               <Txt muted>{step.body}</Txt>
               <Row style={{ justifyContent: 'space-between', marginTop: 8 }}>
-                <Pressable onPress={finish} hitSlop={10}><Txt v="bodyStrong" muted>Skip tour</Txt></Pressable>
+                <Pressable accessibilityRole="button" onPress={finish} hitSlop={10}><Txt v="bodyStrong" muted>Skip tour</Txt></Pressable>
                 <Button small title={run.i + 1 === run.steps.length ? 'Got it' : 'Next'} onPress={next} />
               </Row>
             </Animated.View>

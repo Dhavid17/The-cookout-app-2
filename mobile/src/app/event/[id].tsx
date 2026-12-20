@@ -1,3 +1,4 @@
+import { useT } from '@/lib/i18n';
 import { VolunteerSection } from '@/components/Volunteers';
 import { EventTeam } from '@/components/Pros';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -19,6 +20,9 @@ import { directionsUrl } from '@/services/location';
 import { addToCalendar } from '@/services/calendar';
 import { DietChips, FollowButton, PromoVideo, SlotPicker } from '@/components/Extras';
 import { TruckPage } from '@/components/TruckPage';
+import { AlbumStrip, EventComments } from '@/components/Community';
+import { useEventPostsLive } from '@/services/livePosts';
+import { areaOf } from '@/lib/areas';
 import { FriendsGoing, LoyaltyCardView, TrustBadges } from '@/components/Trust';
 import { usePay } from '@/services/payments';
 import { LIVE } from '@/services/config';
@@ -27,7 +31,9 @@ import { useFriendIds, useFriendsGoing, useLoyalty, useMore } from '@/store/more
 
 export default function EventPage() {
   const { id, ref } = useLocalSearchParams<{ id: string; ref?: string }>();
+  const t = useT();
   const pay = usePay();
+  useEventPostsLive(id);
   const [swapBusy, setSwapBusy] = useState(false);
   useEffect(() => { if (id) useMore.getState().logView(id, typeof ref === 'string' && /^[a-z0-9_-]{1,20}$/.test(ref) ? ref : 'app'); }, [id, ref]);
   const e = useEvent(id);
@@ -78,6 +84,7 @@ export default function EventPage() {
   const truckLive = e.category === 'Food Truck' && e.truck?.live;
 
   const lc = lastCallPct(e);
+  const area = areaOf(e, host);
   const buySwap = async () => {
     setSwapBusy(true);
     const r = await pay({ kind: 'swap', amount: 0, label: e.title, eventId: e.id });
@@ -104,8 +111,8 @@ export default function EventPage() {
   if (e.category === 'Food Truck' && !gated && e.status !== 'cancelled') return <TruckPage e={e} host={host} saved={saved} toggleSave={toggleSave} share={share} />;
 
   const cta = (() => {
-    if (e.status === 'cancelled') return <Button title="This event was cancelled" kind="secondary" disabled />;
-    if (isOwner) return <Button title="Manage event" kind="ink" icon="settings-outline" onPress={() => router.push(`/hosting/manage/${e.id}`)} />;
+    if (e.status === 'cancelled') return <Button title={t('This event was cancelled')} kind="secondary" disabled />;
+    if (isOwner) return <Button title={t('Manage event')} kind="ink" icon="settings-outline" onPress={() => router.push(`/hosting/manage/${e.id}`)} />;
     if (ended) {
       if (attended && !myReview) return <Button title="Rate this event" icon="star-outline" onPress={() => router.push(`/review/${e.id}`)} />;
       return <Button title={myReview ? 'Thanks for your review' : 'This event has ended'} kind="secondary" disabled />;
@@ -126,7 +133,7 @@ export default function EventPage() {
       const waiting = !!e.waitlist?.includes(me.id);
       return <Button title={waiting ? 'On the waitlist ✓  ·  Leave' : 'Sold out — notify me if more drop'} kind={waiting ? 'secondary' : 'ink'} icon={waiting ? undefined : 'notifications-outline'} onPress={() => { tap(waiting ? 'light' : 'success'); useApp.getState().toggleWaitlist(e.id); }} />;
     }
-    return <Button title={attended ? 'Get more plates' : 'Get plates & tickets'} icon="restaurant-outline" onPress={() => router.push(`/checkout/${e.id}`)} />;
+    return <Button title={attended ? t('Get more plates') : t('Get plates & tickets')} icon="restaurant-outline" onPress={() => router.push(`/checkout/${e.id}`)} />;
   })();
 
   return (
@@ -176,7 +183,7 @@ export default function EventPage() {
             <Card style={{ gap: 10 }}>
               <FriendsGoing friends={friendsGoing} />
               {friendIds.length > 0 && !e.isPrivate && e.status === 'approved' && (
-                <Button small kind="secondary" title="Invite friends" icon="paper-plane-outline" onPress={() => { setPicked([]); setInviteOpen(true); }} />
+                <Button small kind="secondary" title={t('Invite friends')} icon="paper-plane-outline" onPress={() => { setPicked([]); setInviteOpen(true); }} />
               )}
             </Card>
           )}
@@ -188,6 +195,11 @@ export default function EventPage() {
           <View style={{ gap: 14 }}>
             <InfoLine icon="calendar-outline" title={fullDate(e.start)} sub={timeRange(e.start, e.end)} />
             <InfoLine icon="location-outline" title={e.venue.name || 'Venue TBA'} sub={gated ? 'Exact address shared once the host accepts you' : e.venue.address} />
+            {!!area && (
+              <Pressable onPress={() => router.push(`/area/${encodeURIComponent(area)}`)} accessibilityRole="link" accessibilityLabel={`More in ${area}`}>
+                <InfoLine icon="map-outline" title={area} sub="See more in this neighborhood" />
+              </Pressable>
+            )}
             {e.capacity > 0 && <InfoLine icon="people-outline" title={`${e.rsvps.length + e.items.reduce((a, i) => a + i.sold, 0)} going`} sub={`Capacity ${e.capacity}`} />}
           </View>
 
@@ -203,8 +215,8 @@ export default function EventPage() {
                 zoom={0.015}
               />
               <Row gap={10}>
-                <Button style={{ flex: 1 }} small kind="ink" title="Directions" icon="navigate-outline" onPress={() => { const p = truckLive ? e.truck! : e.venue; Linking.openURL(directionsUrl(p.lat, p.lng, e.venue.name)); }} />
-                <Button style={{ flex: 1 }} small kind="secondary" title="Calendar" icon="calendar-outline" onPress={toCalendar} />
+                <Button style={{ flex: 1 }} small kind="ink" title={t('Directions')} icon="navigate-outline" onPress={() => { const p = truckLive ? e.truck! : e.venue; Linking.openURL(directionsUrl(p.lat, p.lng, e.venue.name)); }} />
+                <Button style={{ flex: 1 }} small kind="secondary" title={t('Calendar')} icon="calendar-outline" onPress={toCalendar} />
               </Row>
             </View>
           )}
@@ -220,7 +232,7 @@ export default function EventPage() {
 
           {e.items.length > 0 && (
             <View style={{ gap: 12 }}>
-              <Row style={{ justifyContent: 'space-between' }}><Txt v="h2">Menu & prices</Txt>{left > 0 && <Txt v="small" color={c.accent}>{left} left</Txt>}</Row>
+              <Row style={{ justifyContent: 'space-between' }}><Txt v="h2">{t('Menu & prices')}</Txt>{left > 0 && <Txt v="small" color={c.accent}>{left} left</Txt>}</Row>
               <Card style={{ padding: 0 }}>
                 {e.items.map((it, k) => {
                   const pct = it.qty ? it.sold / it.qty : 0;
@@ -234,7 +246,7 @@ export default function EventPage() {
                         <View style={{ alignItems: 'flex-end' }}>
                           {lc > 0 && !ended && <Txt v="small" muted style={{ textDecorationLine: 'line-through' }}>{money(allIn(it.price))}</Txt>}
                           <Txt v="h2" color={lc > 0 && !ended ? palette.ember : undefined}>{money(allIn(salePrice(it.price, e)))}</Txt>
-                          <Txt v="small" muted>incl. fees</Txt>
+                          <Txt v="small" muted>{t('incl. fees')}</Txt>
                         </View>
                       </Row>
                       <Row gap={10}>
@@ -248,9 +260,9 @@ export default function EventPage() {
                   );
                 })}
               </Card>
-              <Txt v="small" muted>Prices include the $2.50 service fee. What you see is what you pay.</Txt>
+              <Txt v="small" muted>{t('Prices include the $2.50 service fee. What you see is what you pay.')}</Txt>
               {!isOwner && !ended && !gated && !e.isFree && left > 0 && e.status === 'approved' && (
-                <Button small kind="secondary" title="Order with a group" icon="people-outline" onPress={startGroup} />
+                <Button small kind="secondary" title={t('Order with a group')} icon="people-outline" onPress={startGroup} />
               )}
             </View>
           )}
@@ -267,6 +279,10 @@ export default function EventPage() {
             <Txt v="h2">About</Txt>
             <Txt>{e.description}</Txt>
           </View>
+
+          <AlbumStrip e={e} />
+
+          <EventComments e={e} />
 
           <EventTeam e={e} />
 
@@ -294,7 +310,7 @@ export default function EventPage() {
           </View>
 
           {!isOwner && (
-            <Pressable onPress={() => router.push({ pathname: '/report', params: { type: 'event', id: e.id } })} style={{ alignSelf: 'center', padding: 8 }}>
+            <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/report', params: { type: 'event', id: e.id } })} style={{ alignSelf: 'center', padding: 8 }}>
               <Row gap={6}><Ionicons name="flag-outline" size={15} color={c.muted} /><Txt v="small" muted>Report this event</Txt></Row>
             </Pressable>
           )}
@@ -314,7 +330,7 @@ export default function EventPage() {
 
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 14, paddingBottom: insets.bottom + 14, backgroundColor: c.bg, borderTopWidth: 1, borderColor: c.line, gap: 8 }}>
         {myTickets.length > 0 && !isOwner && (
-          <Pressable onPress={() => router.push(`/ticket/${myTickets[0].id}`)}>
+          <Pressable accessibilityRole="button" onPress={() => router.push(`/ticket/${myTickets[0].id}`)}>
             <Row gap={6} style={{ justifyContent: 'center' }}><Ionicons name="qr-code-outline" size={15} color={c.success} /><Txt v="small" color={c.success}>You have {myTickets.length} ticket{myTickets.length > 1 ? 's' : ''} — tap to show QR</Txt></Row>
           </Pressable>
         )}
@@ -323,7 +339,7 @@ export default function EventPage() {
 
       <Modal visible={askOpen} transparent animationType="slide" onRequestClose={() => setAskOpen(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: c.overlay }}>
-          <Pressable style={{ flex: 1 }} onPress={() => setAskOpen(false)} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" style={{ flex: 1 }} onPress={() => setAskOpen(false)} />
           <View style={{ backgroundColor: c.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24, paddingBottom: insets.bottom + 24, gap: 14 }}>
             <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: c.line }} />
             <Txt v="h1">Ask to come</Txt>

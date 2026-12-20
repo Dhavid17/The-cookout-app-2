@@ -1,6 +1,7 @@
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { z } from 'zod';
 import { canDoor } from '../lib/team';
+import { rewardReferral } from './phase3';
 import { db, FieldValue, nowIso, SERVICE_FEE_CENTS } from '../lib/core';
 import { requireUser } from '../lib/guards';
 import { notify } from '../lib/notify';
@@ -73,6 +74,8 @@ export const createCheckout = onCall(withStripe, async (req) => {
     if (!g || g.eventId !== input.eventId || !(g.members ?? []).includes(c.uid)) throw new HttpsError('permission-denied', 'Join the group first.');
   }
 
+  const credits = ((await db.doc(`users/${c.uid}`).get()).get('feeCredits') as number | undefined) ?? 0;
+
   let order;
   try {
     order = priceOrder(e.items ?? [], input.lines, input.donation * 100, SERVICE_FEE_CENTS, { lastCallPct: lastCallPct(e as never), reward });
@@ -81,6 +84,9 @@ export const createCheckout = onCall(withStripe, async (req) => {
     throw new HttpsError('failed-precondition', m.startsWith('sold-out') ? 'Some plates just sold out. Lower the number and try again.' : m === 'empty-order' ? 'Pick at least one plate.' : 'That item isn’t available.');
   }
   if (order.count > 20) throw new HttpsError('invalid-argument', 'Up to 20 plates per order.');
+  // Bring-a-friend credit: one service fee waived (Cookout covers it; the host is paid in full).
+  const feeCreditCents = credits > 0 && order.count > 0 ? SERVICE_FEE_CENTS : 0;
+  order = { ...order, feeCents: order.feeCents - feeCreditCents, totalCents: order.totalCents - feeCreditCents };
   if (!slotOpen(e.pickupSlots as Slot[] | undefined, input.slotId)) throw new HttpsError('failed-precondition', input.slotId ? 'That pickup time just filled up. Pick another one.' : 'Pick a pickup time.');
 
   const customer = await stripeCustomer(c.uid);
@@ -98,6 +104,7 @@ export const createCheckout = onCall(withStripe, async (req) => {
         donationCents: String(order.donationCents), feeCents: String(order.feeCents), subtotalCents: String(order.subtotalCents),
         ...(input.slotId ? { slotId: input.slotId } : {}),
         ...(order.rewardCents ? { rewardCents: String(order.rewardCents) } : {}),
+        ...(feeCreditCents ? { feeCreditCents: String(feeCreditCents) } : {}),
         ...(input.groupId ? { groupId: input.groupId } : {}),
       },
     }, { idempotencyKey: `checkout_${c.uid}_${input.checkoutId}` }),
@@ -286,6 +293,8 @@ export async function fulfilOrder(pi: { id: string; amount: number; metadata: Re
     await notify(uid, 'order', 'You’re all set 🔥', `${outcome.count} for ${outcome.title}. Your QR code is in Tickets.`, `/ticket/pi_${pi.id}`);
     await notify(hostId, 'order', 'New order', `${outcome.count} sold for ${outcome.title}.`, `/hosting/manage/${eventId}?tab=orders`);
     await stampLoyalty(hostId, uid, outcome.count, Number(pi.metadata.rewardCents ?? 0) > 0);
+    if (Number(pi.metadata.feeCreditCents ?? 0) > 0) await db.doc(`users/${uid}`).update({ feeCredits: FieldValue.increment(-1) });
+    await rewardReferral(uid);
     if (pi.metadata.groupId) await groupPaid(pi.metadata.groupId, uid, outcome.count);
     return 'ok';
   }

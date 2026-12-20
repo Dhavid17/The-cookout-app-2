@@ -49,6 +49,15 @@ export type User = {
   /** Text reminders the day before and 2 hours before (number confirmed by code). */
   smsReminders?: boolean;
   phoneLast4?: string;
+  /** Bring-a-friend: free service fees waiting to be used, and how many friends came through. */
+  feeCredits?: number;
+  referrals?: number;
+  referredBy?: string;
+  referralRewarded?: boolean;
+  /** Neighborhoods the user follows for new-event alerts. */
+  followAreas?: string[];
+  /** App language. */
+  lang?: 'en' | 'es';
   /** Friends can see which events you're going to. On unless turned off. */
   showGoing?: boolean;
   joinedAt: string;
@@ -204,6 +213,8 @@ export type CookoutEvent = {
   volunteerRoles: VolunteerRole[];
   /** Booked professionals working this event. */
   team?: TeamMember[];
+  /** Neighborhood, for area pages. Defaults to the host's area. */
+  area?: string;
   /** Last call: a discount the host switches on near the end. */
   lastCall?: { pct: number; from: string } | null;
   /** Plates people can't use, up for others at face value. */
@@ -244,6 +255,8 @@ export type Ticket = {
   swap?: { status: 'open'; at: string } | null;
   /** Paid as part of a group order. */
   groupId?: string | null;
+  /** Pickup progress set by the host's team. */
+  prepStatus?: 'preparing' | 'ready' | 'collected';
   /** Loyalty reward taken off this order. */
   reward?: number;
 };
@@ -273,3 +286,7 @@ export type SupportTicket = { id: string; userId: string; subject: string; body:
 
 export type Group = { id: string; eventId: string; name: string; ownerId: string; members: string[]; paid: Record<string, number>; createdAt: string };
 export type LoyaltyCard = { hostId: string; uid: string; stamps: number; every: number };
+export type EventPhoto = { id: string; eventId: string; uid: string; uri: string; caption: string; at: string };
+export type EventComment = { id: string; eventId: string; uid: string; text: string; at: string };
+export type CateringRequest = { id: string; uid: string; date: string; headcount: number; budget: number; area: string; occasion: string; notes?: string; diet: string[]; status: 'open' | 'booked' | 'closed'; quotes: number; acceptedUid?: string; createdAt: string };
+export type CateringQuote = { requestId: string; uid: string; requesterId: string; price: number; message: string; at: string; status: 'sent' | 'accepted' };

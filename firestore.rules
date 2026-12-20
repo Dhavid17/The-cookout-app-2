@@ -43,7 +43,9 @@ service cloud.firestore {
       allow read: if isSelf(uid) || isAdmin();
       allow create, delete: if false; // created by the auth trigger, deleted by deleteAccount()
       allow update: if isSelf(uid)
-        && onlyChanged(['name', 'avatarUri', 'bio', 'area', 'interests', 'notif', 'blocked', 'groupName', 'sellerType', 'showGoing', 'updatedAt'])
+        && onlyChanged(['name', 'avatarUri', 'bio', 'area', 'interests', 'notif', 'blocked', 'groupName', 'sellerType', 'showGoing', 'followAreas', 'lang', 'updatedAt'])
+        && (!('followAreas' in request.resource.data) || (request.resource.data.followAreas is list && request.resource.data.followAreas.size() <= 20))
+        && (!('lang' in request.resource.data) || request.resource.data.lang in ['en', 'es'])
         && (!('sellerType' in request.resource.data) || request.resource.data.sellerType in ['cottage', 'licensed', 'truck', 'caterer', 'none'])
         && (!('showGoing' in request.resource.data) || request.resource.data.showGoing is bool)
         && str(request.resource.data.name, 60)
@@ -86,6 +88,18 @@ service cloud.firestore {
     match /events/{eventId} {
       allow read: if verified() && (eventVisible(resource.data) || resource.data.hostId == request.auth.uid
         || request.auth.uid in resource.data.get('cohostIds', []) || isAdmin());
+
+      // Album and comments: anyone who can see a public event reads them; posts go through addPhoto / addComment.
+      match /photos/{photoId} {
+        allow read: if verified() && eventVisible(get(/databases/$(database)/documents/events/$(eventId)).data)
+          && get(/databases/$(database)/documents/events/$(eventId)).data.get('isPrivate', false) != true;
+        allow write: if false;
+      }
+      match /comments/{commentId} {
+        allow read: if verified() && eventVisible(get(/databases/$(database)/documents/events/$(eventId)).data)
+          && get(/databases/$(database)/documents/events/$(eventId)).data.get('isPrivate', false) != true;
+        allow write: if false;
+      }
       allow write: if false; // saveEvent / adminReviewEvent / cancelEvent functions
 
       // Exact address of private events: host, admin, or a guest the host accepted.
@@ -182,6 +196,16 @@ service cloud.firestore {
     match /loyalty/{cardId} {
       allow read: if verified() && (resource.data.uid == request.auth.uid || resource.data.hostId == request.auth.uid);
       allow write: if false;
+    }
+
+    // ---------- catering requests: signed-in hosts and pros browse open ones; quotes are private to the two sides ----------
+    match /catering/{requestId} {
+      allow read: if verified() && (resource.data.status == 'open' || resource.data.uid == request.auth.uid || resource.data.get('acceptedUid', '') == request.auth.uid || isAdmin());
+      allow write: if false;
+      match /quotes/{quoteUid} {
+        allow read: if verified() && (quoteUid == request.auth.uid || resource.data.requesterId == request.auth.uid || isAdmin());
+        allow write: if false;
+      }
     }
 
     // ---------- event insights: the host only ----------

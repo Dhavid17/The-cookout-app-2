@@ -1,3 +1,4 @@
+import { useT } from '@/lib/i18n';
 import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
@@ -20,6 +21,7 @@ export default function TicketScreen() {
   const e = useApp((s) => s.events.find((x) => x.id === t?.eventId));
   const me = useApp((s) => s.users.find((u) => u.id === s.meId));
   const { c } = useTheme();
+  const tr = useT();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [back, setBack] = useState(true);
@@ -41,7 +43,7 @@ export default function TicketScreen() {
     <View style={{ flex: 1, backgroundColor: palette.charcoal }}>
       <Row style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, justifyContent: 'space-between' }}>
         <IconBtn name="chevron-back" tone="glass" label="Back" onPress={() => router.back()} />
-        <Txt v="h3" color={palette.paper}>Your ticket</Txt>
+        <Txt v="h3" color={palette.paper}>{tr('Your ticket')}</Txt>
         <IconBtn name="information" tone="glass" label="Event details" onPress={() => router.push(`/event/${e.id}`)} />
       </Row>
 
@@ -62,12 +64,13 @@ export default function TicketScreen() {
           </Animated.View>
           {/* BACK — QR */}
           <Animated.View style={[styles.face, { width: cardW, height: cardH, backgroundColor: palette.cream, alignItems: 'center', justifyContent: 'center', gap: 18, padding: 24 }, rear]}>
-            <Txt v="label" color={palette.ash}>Show this at the door</Txt>
+            <Txt v="label" color={palette.ash}>{tr('Show this at the door')}</Txt>
             <View style={{ padding: 16, backgroundColor: palette.white, borderRadius: 20 }}>
               <QRCode value={t.code} size={cardW * 0.58} color={palette.charcoal} backgroundColor={palette.white} />
             </View>
             <Txt v="mono" color={palette.charcoal} style={{ fontSize: 18, fontFamily: fonts.displayBold, letterSpacing: 3 }}>{t.code}</Txt>
             {!!t.slotStart && <Pill tone="ink" icon="time-outline" label={`Pickup at ${clock(t.slotStart)}`} />}
+            {!!t.prepStatus && t.prepStatus !== 'collected' && <Pill tone={t.prepStatus === 'ready' ? 'green' : 'gold'} icon={t.prepStatus === 'ready' ? 'checkmark-circle' : 'flame-outline'} label={t.prepStatus === 'ready' ? tr('Ready for pickup') : tr('Being made')} />}
             {t.checkedInAt ? <Pill tone="green" icon="checkmark-circle" label="Checked in — enjoy!" /> : <Txt v="small" color={palette.ash} center>{e.title} · {me?.name}</Txt>}
             <View style={{ position: 'absolute', left: -14, top: cardH * 0.72, width: 28, height: 28, borderRadius: 14, backgroundColor: palette.charcoal }} />
             <View style={{ position: 'absolute', right: -14, top: cardH * 0.72, width: 28, height: 28, borderRadius: 14, backgroundColor: palette.charcoal }} />
@@ -77,7 +80,7 @@ export default function TicketScreen() {
       </View>
 
       <View style={{ padding: 24, paddingBottom: insets.bottom + 20, gap: 10 }}>
-        <Row gap={6} style={{ justifyContent: 'center' }}><Ionicons name="sync-outline" size={14} color={palette.paperDeep} /><Txt v="small" color={palette.paperDeep}>Tap the ticket to flip it</Txt></Row>
+        <Row gap={6} style={{ justifyContent: 'center' }}><Ionicons name="sync-outline" size={14} color={palette.paperDeep} /><Txt v="small" color={palette.paperDeep}>{tr('Tap the ticket to flip it')}</Txt></Row>
         {t.swap?.status === 'open' && (
           <View style={{ padding: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.08)', gap: 8 }}>
             <Txt v="small" color={palette.paper} center>Listed for swap. When someone takes it, you get {money2(t.total)} back and this QR code stops working.</Txt>
@@ -91,7 +94,7 @@ export default function TicketScreen() {
           <Button kind="ghost" icon="wallet-outline" title={Platform.OS === 'ios' ? 'Add to Apple Wallet' : 'Save to Google Wallet'} onPress={() => useMore.getState().addToWallet(t.id)} style={{ borderColor: 'rgba(255,255,255,0.25)' }} />
         )}
         <Row gap={10}>
-          <Button style={{ flex: 1 }} title={back ? 'Show details' : 'Show QR code'} kind="primary" icon={back ? 'document-text-outline' : 'qr-code-outline'} onPress={doFlip} />
+          <Button style={{ flex: 1 }} title={back ? tr('Show details') : tr('Show QR code')} kind="primary" icon={back ? 'document-text-outline' : 'qr-code-outline'} onPress={doFlip} />
           <IconBtn
             name="calendar-outline"
             tone="glass"

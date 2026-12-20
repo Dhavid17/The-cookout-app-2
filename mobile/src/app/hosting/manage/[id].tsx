@@ -16,6 +16,7 @@ import { HostVolunteers } from '@/components/Volunteers';
 import { EventTeam } from '@/components/Pros';
 import { BOOST_OPTIONS, isFeatured, isTruckOut, planAllows, useApp, useEvent, useMe } from '@/store/app';
 import { useMore } from '@/store/more';
+import { useCommunity } from '@/store/community';
 import { useTheme } from '@/theme/ThemeProvider';
 import { clock, fullDate, money2, relTime, revenue, shortClock, sinceWords, sold, timeRange, ago } from '@/lib/format';
 
@@ -320,6 +321,13 @@ export default function ManageEvent() {
                   <Row style={{ justifyContent: 'space-between' }}><Txt v="h3">{name(t.userId)}</Txt><Txt v="bodyStrong">{money2(t.subtotal)}</Txt></Row>
                   <Txt v="small" muted>{t.lines.map((l) => `${l.qty}× ${l.name}`).join(', ')}{t.slotStart ? ` · pickup ${clock(t.slotStart)}` : ''} · {ago(t.createdAt)}</Txt>
                   <Txt v="mono" style={{ fontSize: 12 }}>{t.code}</Txt>
+                  {live && !t.refundedAt && (
+                    <Row gap={6} accessibilityLabel={`Order status: ${t.prepStatus ?? 'not started'}`}>
+                      {(['preparing', 'ready', 'collected'] as const).map((st) => (
+                        <Chip key={st} label={st === 'preparing' ? 'Making it' : st === 'ready' ? 'Ready' : 'Picked up'} active={t.prepStatus === st} onPress={() => { tap(st === 'ready' ? 'success' : 'light'); void useCommunity.getState().setOrderStatus(t.id, st); }} />
+                      ))}
+                    </Row>
+                  )}
                 </Card>
               ))
           )}

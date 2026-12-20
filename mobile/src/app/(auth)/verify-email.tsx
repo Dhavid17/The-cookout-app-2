@@ -117,7 +117,7 @@ export default function VerifyEmail() {
       <Button title="Verify email" icon="checkmark" loading={busy} disabled={code.length !== 6} onPress={() => submit()} />
       <Button kind="secondary" title={cooldown ? `Send a new code in ${cooldown}s` : 'Send a new code'} disabled={cooldown > 0} onPress={() => send()} />
       {LIVE && (
-        <Pressable disabled={linkSent} onPress={async () => {
+        <Pressable accessibilityRole="button" disabled={linkSent} onPress={async () => {
           const { resendVerification } = await import('@/services/auth');
           await resendVerification().catch(() => undefined);
           setLinkSent(true); setMsg({ text: 'We emailed you a link instead. Tap it, then come back and sign in.' });
@@ -125,7 +125,7 @@ export default function VerifyEmail() {
           <Txt v="small" color={c.muted}>{linkSent ? 'Link sent' : 'No code? Email me a link instead'}</Txt>
         </Pressable>
       )}
-      <Pressable onPress={leave} style={{ alignSelf: 'center', padding: 8 }}>
+      <Pressable accessibilityRole="button" onPress={leave} style={{ alignSelf: 'center', padding: 8 }}>
         <Txt v="bodyStrong" color={c.accent}>Use a different account</Txt>
       </Pressable>
     </AuthShell>

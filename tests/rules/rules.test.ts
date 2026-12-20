@@ -383,3 +383,39 @@ describe('group orders, loyalty cards and insights', () => {
     await assertFails(setDoc(doc(as('alice'), 'insights/live'), { hostId: 'bob', views: 9999 }));
   });
 });
+
+describe('catering, album and comments', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'catering/open1'), { uid: 'alice', status: 'open', occasion: 'Lunch', createdAt: '2026-12-01' });
+      await setDoc(doc(db, 'catering/closed1'), { uid: 'alice', status: 'closed', occasion: 'Dinner', createdAt: '2026-12-01' });
+      await setDoc(doc(db, 'catering/open1/quotes/bob'), { uid: 'bob', requesterId: 'alice', price: 400, message: 'Hi' });
+      await setDoc(doc(db, 'events/live/comments/c1'), { uid: 'alice', text: 'Parking?' });
+      await setDoc(doc(db, 'events/live/photos/p1'), { uid: 'alice', uri: 'https://firebasestorage.googleapis.com/x' });
+    });
+  });
+  it('open requests are visible to signed-in users; closed ones only to their owner', async () => {
+    await assertSucceeds(getDoc(doc(as('bob'), 'catering/open1')));
+    await assertFails(getDoc(doc(as('bob'), 'catering/closed1')));
+    await assertSucceeds(getDoc(doc(as('alice'), 'catering/closed1')));
+    await assertFails(setDoc(doc(as('bob'), 'catering/x'), { uid: 'bob', status: 'open' }));
+  });
+  it('quotes: the cook and the requester only', async () => {
+    await assertSucceeds(getDoc(doc(as('bob'), 'catering/open1/quotes/bob')));
+    await assertSucceeds(getDoc(doc(as('alice'), 'catering/open1/quotes/bob')));
+    await assertFails(getDoc(doc(as('carol'), 'catering/open1/quotes/bob')));
+    await assertFails(setDoc(doc(as('carol'), 'catering/open1/quotes/carol'), { uid: 'carol', requesterId: 'alice', price: 1 }));
+  });
+  it('comments and photos are readable, never written directly', async () => {
+    await assertSucceeds(getDoc(doc(as('carol'), 'events/live/comments/c1')));
+    await assertSucceeds(getDoc(doc(as('carol'), 'events/live/photos/p1')));
+    await assertFails(setDoc(doc(as('carol'), 'events/live/comments/c2'), { uid: 'carol', text: 'spam' }));
+    await assertFails(setDoc(doc(as('carol'), 'events/live/photos/p2'), { uid: 'carol', uri: 'x' }));
+  });
+  it('language and followed neighborhoods are the user’s own settings', async () => {
+    await assertSucceeds(updateDoc(doc(as('bob'), 'users/bob'), { lang: 'es', followAreas: ['West End'] }));
+    await assertFails(updateDoc(doc(as('bob'), 'users/bob'), { lang: 'fr' }));
+    await assertFails(updateDoc(doc(as('bob'), 'users/bob'), { feeCredits: 50 }));
+  });
+});

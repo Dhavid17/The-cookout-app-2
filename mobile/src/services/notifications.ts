@@ -137,3 +137,30 @@ export async function setBadge(n: number) {
   if (WEB) return;
   try { await Notifications.setBadgeCountAsync(n); } catch {}
 }
+
+// ---------- Order status on the lock screen ----------
+/**
+ * While an order is being made or waiting for pickup, keep one notification on the lock screen
+ * (on Android it can't be swiped away until the order is picked up). Same id each time, so it updates in place.
+ */
+export async function showOrderStatus(o: { ticketId: string; title: string; status: 'preparing' | 'ready' | 'collected'; place?: string }) {
+  if (WEB) return;
+  const identifier = `order-${o.ticketId}`;
+  try {
+    if (o.status === 'collected') { await Notifications.dismissNotificationAsync(identifier).catch(() => undefined); return; }
+    const perm = await Notifications.getPermissionsAsync();
+    if (!perm.granted) return;
+    await Notifications.scheduleNotificationAsync({
+      identifier,
+      content: {
+        title: o.status === 'ready' ? `Ready: ${o.title}` : `Being made: ${o.title}`,
+        body: o.status === 'ready' ? `Come get it${o.place ? ` at ${o.place}` : ''}. Show your QR code.` : 'We’ll update this when it’s ready.',
+        data: { href: `/ticket/${o.ticketId}` },
+        sticky: true,
+        autoDismiss: false,
+        sound: o.status === 'ready' ? 'default' : undefined,
+      },
+      trigger: null,
+    });
+  } catch {}
+}

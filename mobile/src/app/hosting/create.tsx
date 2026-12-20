@@ -1,3 +1,4 @@
+import { useCommunity } from '@/store/community';
 import React, { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeInDown, FadeInRight, FadeOutLeft, useAnimatedStyle, withSpring } from 'react-native-reanimated';
@@ -50,6 +51,7 @@ export default function CreateEvent() {
   const [tagline, setTagline] = useState(existing?.tagline ?? '');
   const [category, setCategory] = useState<Category>(existing?.category ?? 'Food');
   const [description, setDescription] = useState(existing?.description ?? '');
+  const [writing, setWriting] = useState(false);
   const [date, setDate] = useState(format(start0, 'yyyy-MM-dd'));
   const [startMin, setStartMin] = useState(start0.getHours() * 60 + start0.getMinutes());
   const [duration, setDuration] = useState(existing ? Math.max(1, Math.round((+new Date(existing.end) - +new Date(existing.start)) / 3600000)) : 4);
@@ -154,7 +156,7 @@ export default function CreateEvent() {
             <Txt v="label" muted>{existing ? 'Edit event' : 'New event'} · {step + 1}/{STEPS.length}</Txt>
             <Txt v="h3">{STEPS[step]}</Txt>
           </View>
-          <Pressable onPress={() => save(false)} hitSlop={8} style={{ width: 70, alignItems: 'flex-end' }}><Txt v="bodyStrong" color={c.accent}>Save draft</Txt></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => save(false)} hitSlop={8} style={{ width: 70, alignItems: 'flex-end' }}><Txt v="bodyStrong" color={c.accent}>Save draft</Txt></Pressable>
         </Row>
         <View style={{ height: 4, backgroundColor: c.surfaceAlt, borderRadius: 2, overflow: 'hidden' }}>
           <Animated.View style={[{ height: 4, width: '100%', backgroundColor: c.accent, transformOrigin: 'left' }, bar]} />
@@ -177,6 +179,13 @@ export default function CreateEvent() {
                 <Txt v="label" muted>Category</Txt>
                 <Row gap={8} style={{ flexWrap: 'wrap' }}>{CATEGORIES.map((k) => <Chip key={k} label={k} active={category === k} onPress={() => setCategory(k)} />)}</Row>
                 <Field label="Description" value={description} onChangeText={setDescription} multiline placeholder="What’s on the menu? Is there seating? Parking? Kids welcome?" maxLength={800} error={errs.description} />
+                <Button small kind="secondary" icon="sparkles-outline" title={writing ? 'Writing…' : 'Write it for me'} loading={writing} onPress={async () => {
+                  setWriting(true);
+                  const r = await useCommunity.getState().writeListing({ title: title || undefined, category, notes: description || undefined, items: items.filter((i) => i.name.trim()).map((i) => ({ name: i.name.trim(), price: i.price })), venue: venueName || undefined, tone: 'warm' });
+                  setWriting(false);
+                  if (r) { if (!title.trim()) setTitle(r.title); if (!tagline.trim()) setTagline(r.tagline); setDescription(r.description); tap('success'); }
+                }} />
+                <Txt v="small" muted>Uses your name, menu and notes. Read it over and change anything before you post.</Txt>
               </>
             )}
 
@@ -211,7 +220,7 @@ export default function CreateEvent() {
                 <Field label="Street address" value={address} onChangeText={setAddress} placeholder="1184 Cascade Ave SW, Atlanta, GA" error={errs.address} />
                 <Row style={{ justifyContent: 'space-between' }}>
                   <Txt v="label" muted>Drop the pin</Txt>
-                  <Pressable onPress={async () => { const p = await currentPosition(); setPin({ lat: p.lat, lng: p.lng }); }} hitSlop={8}><Row gap={4}><Ionicons name="locate" size={16} color={c.accent} /><Txt v="bodyStrong" color={c.accent}>Use my location</Txt></Row></Pressable>
+                  <Pressable accessibilityRole="button" onPress={async () => { const p = await currentPosition(); setPin({ lat: p.lat, lng: p.lng }); }} hitSlop={8}><Row gap={4}><Ionicons name="locate" size={16} color={c.accent} /><Txt v="bodyStrong" color={c.accent}>Use my location</Txt></Row></Pressable>
                 </Row>
                 <MapBlock center={pin} pin={pin} onPinChange={setPin} height={260} zoom={0.02} />
                 <Txt v="small" muted>Tap the map or drag the pin to the exact spot — especially handy for parks and parking lots.</Txt>
@@ -358,7 +367,7 @@ function Summary({ label, value, onEdit }: { label: string; value: string; onEdi
   return (
     <Row style={{ alignItems: 'flex-start' }} gap={10}>
       <View style={{ flex: 1 }}><Txt v="label" muted>{label}</Txt><Txt>{value}</Txt></View>
-      <Pressable onPress={onEdit} hitSlop={8}><Txt v="bodyStrong" color={c.accent}>Edit</Txt></Pressable>
+      <Pressable accessibilityRole="button" onPress={onEdit} hitSlop={8}><Txt v="bodyStrong" color={c.accent}>Edit</Txt></Pressable>
     </Row>
   );
 }

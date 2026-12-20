@@ -1,3 +1,4 @@
+import { useT } from '@/lib/i18n';
 import React from 'react';
 import { ScrollView, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -9,6 +10,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 
 export default function Me() {
   const me = useMe()!;
+  const t = useT();
   const friendList = useMore((st) => st.friends);
   const friendCount = friendList.filter((f) => f.status === 'accepted' && !!me && f.members.includes(me.id)).length;
   const friendReqs = friendList.filter((f) => f.status === 'pending' && f.to === me?.id).length;
@@ -58,7 +60,13 @@ export default function Me() {
           <Divider />
           <ListRow icon="heart-outline" title="Following" sub={`${me.following?.length ?? 0} host${me.following?.length === 1 ? '' : 's'} you follow`} onPress={() => router.push('/following')} />
           <Divider />
-          <ListRow icon="people-circle-outline" title="Friends" sub={friendReqs ? `${friendReqs} request${friendReqs === 1 ? '' : 's'} waiting` : `${friendCount} friend${friendCount === 1 ? '' : 's'} on Cookout`} onPress={() => router.push('/friends')} />
+          <ListRow icon="gift-outline" title={t('Invite friends, get free fees')} sub={(me.feeCredits ?? 0) > 0 ? `${me.feeCredits} free fee${me.feeCredits === 1 ? '' : 's'} waiting` : 'You both save on your next order'} onPress={() => router.push('/invite')} />
+          <Divider />
+          <ListRow icon="restaurant-outline" title={t('Catering requests')} sub="Food for a party? Get quotes from cooks near you" onPress={() => router.push('/catering')} />
+          <Divider />
+          <ListRow icon="map-outline" title={t('Neighborhoods')} sub={me.followAreas?.length ? `Following ${me.followAreas.length}` : 'Follow the places you go'} onPress={() => router.push('/areas')} />
+          <Divider />
+          <ListRow icon="people-circle-outline" title={t('Friends')} sub={friendReqs ? `${friendReqs} request${friendReqs === 1 ? '' : 's'} waiting` : `${friendCount} friend${friendCount === 1 ? '' : 's'} on Cookout`} onPress={() => router.push('/friends')} />
           <Divider />
           {helping > 0 && <><ListRow icon="qr-code-outline" title="Events I help with" sub={`${helping} event${helping === 1 ? '' : 's'} · scan tickets at the door`} onPress={() => router.push('/helping')} /><Divider /></>}
           <ListRow icon="notifications-outline" title="Notifications" onPress={() => router.push('/notifications')} />

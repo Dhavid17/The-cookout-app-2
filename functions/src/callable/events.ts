@@ -31,6 +31,7 @@ export const saveEvent = onCall(opts, async (req) => {
   if (!asManager && c.role !== 'host' && c.role !== 'admin') throw new HttpsError('permission-denied', 'Set up hosting first.');
   const plan = (asManager ? (await db.doc(`users/${existing!.hostId}`).get()).get('plan') ?? 'free' : c.plan) as Plan;
   const ownerId: string = asManager ? existing!.hostId : c.uid;
+  const hostArea = String((await db.doc(`profiles/${ownerId}`).get()).get('area') ?? '').split(',')[0].trim().slice(0, 40) || null;
 
   const start = new Date(input.start).getTime();
   const end = new Date(input.end).getTime();
@@ -77,7 +78,7 @@ export const saveEvent = onCall(opts, async (req) => {
     const status = input.submit ? 'pending' : prev?.status === 'approved' ? 'approved' : prev?.status ?? 'draft';
     const isPrivate = input.isPrivate;
     const doc = {
-      hostId: ownerId, title: input.title, allergenTags: [...new Set(input.items.flatMap((i) => i.allergenTags ?? []))], tagline: input.tagline ?? '', category: input.category, description: input.description,
+      hostId: ownerId, area: input.area ?? prev?.area ?? hostArea, title: input.title, allergenTags: [...new Set(input.items.flatMap((i) => i.allergenTags ?? []))], tagline: input.tagline ?? '', category: input.category, description: input.description,
       start: new Date(start).toISOString(), end: new Date(end).toISOString(),
       // Private events publish only an approximate area; the exact address lives in /secure/venue.
       venue: isPrivate ? { name: input.venue.name, address: 'Shared once the host accepts you', lat: Math.round(input.venue.lat * 100) / 100, lng: Math.round(input.venue.lng * 100) / 100 } : input.venue,
@@ -127,6 +128,11 @@ export const adminReviewEvent = onCall(opts, async (req) => {
     ]);
     const name = (host.get('groupName') as string) || (host.get('name') as string) || 'A host you follow';
     await notifyMany(fans.docs.map((d) => d.id), 'follow', `New from ${name}`, `${ev.title} — tap to see the flyer.`, `/event/${eventId}`);
+  }
+  // ...and people who follow the neighborhood.
+  if (decision === 'approve' && !ev.everApproved && !ev.isPrivate && ev.area) {
+    const locals = await db.collection('users').where('followAreas', 'array-contains', ev.area).select().limit(5000).get();
+    await notifyMany(locals.docs.map((d) => d.id).filter((u) => u !== ev.hostId), 'nearby', `New in ${ev.area}`, `${ev.title}. Tap to see it.`, `/event/${eventId}`);
   }
   return { ok: true };
 });

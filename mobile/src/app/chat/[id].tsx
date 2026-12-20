@@ -33,7 +33,7 @@ export default function Chat() {
     <Screen>
       <Row gap={12} style={{ paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderColor: c.line }}>
         <IconBtn name="chevron-back" label="Back" onPress={() => router.back()} />
-        <Pressable onPress={() => other?.role === 'host' && router.push(`/hosts/${other.id}`)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Pressable accessibilityRole="button" onPress={() => other?.role === 'host' && router.push(`/hosts/${other.id}`)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Avatar name={other?.name ?? '?'} uri={other?.avatarUri} size={38} />
           <View style={{ flex: 1 }}>
             <Txt v="h3" numberOfLines={1}>{other?.groupName ?? other?.name ?? 'Deleted user'}</Txt>

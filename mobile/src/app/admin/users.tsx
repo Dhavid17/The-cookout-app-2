@@ -25,7 +25,7 @@ export default function Users() {
       </View>
       <ScrollView contentContainerStyle={{ padding: 20, gap: 4, paddingBottom: 60 }}>
         {list.map((u) => (
-          <Pressable key={u.id} onPress={() => setSel(u)}>
+          <Pressable accessibilityRole="button" key={u.id} onPress={() => setSel(u)}>
             <Row gap={12} style={{ paddingVertical: 10, opacity: u.suspended ? 0.5 : 1 }}>
               <Avatar name={u.name} uri={u.avatarUri} size={42} />
               <View style={{ flex: 1 }}><Txt v="h3" numberOfLines={1}>{u.name}</Txt><Txt v="small" muted numberOfLines={1}>{u.email}</Txt></View>

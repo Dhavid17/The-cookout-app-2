@@ -1,3 +1,4 @@
+import { useT } from '@/lib/i18n';
 import React from 'react';
 import { Platform, Pressable, View, Text } from 'react-native';
 import { Redirect } from 'expo-router';
@@ -65,15 +66,16 @@ function TabBar({ state, emitter, navigateToTab, center }: BottomTabBarProps & {
 function TabItem({ focused, m, onPress, badge, pill }: { focused: boolean; m: (typeof META)[string]; onPress: () => void; badge: number; pill: boolean }) {
   const { c, isDark } = useTheme();
   const on = isDark ? c.accentEnd : '#A51C55';
+  const t = useT();
   const tint = isDark ? 'rgba(255,79,147,0.18)' : '#FCE4EE';
   const a = useAnimatedStyle(() => ({ transform: [{ scale: withSpring(focused ? 1.04 : 1, { damping: 14 }) }] }), [focused]);
   return (
-    <Pressable onPress={onPress} style={{ alignItems: 'center', justifyContent: 'center', height: pill ? 80 : 72 }} accessibilityRole="tab" accessibilityLabel={badge ? `${m.label}, ${badge} unread` : m.label} accessibilityState={{ selected: focused }}>
+    <Pressable onPress={onPress} style={{ alignItems: 'center', justifyContent: 'center', height: pill ? 80 : 72 }} accessibilityRole="tab" accessibilityLabel={badge ? `${t(m.label)}, ${badge} unread` : t(m.label)} accessibilityState={{ selected: focused }}>
       <Animated.View style={[{ alignItems: 'center' }, a]}>
         <View style={{ width: pill ? 64 : 52, height: pill ? 34 : 30, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? tint : 'transparent' }}>
           <Ionicons name={focused ? m.active : m.icon} size={23} color={focused ? on : c.muted} />
         </View>
-        <Text style={{ color: focused ? on : c.muted, fontFamily: focused ? fonts.bodyBold : fonts.bodyMedium, fontSize: 12, marginTop: 4 }}>{m.label}</Text>
+        <Text style={{ color: focused ? on : c.muted, fontFamily: focused ? fonts.bodyBold : fonts.bodyMedium, fontSize: 12, marginTop: 4 }}>{t(m.label)}</Text>
         {badge > 0 && <View style={{ position: 'absolute', top: -2, right: pill ? 6 : -4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}><Text style={{ color: c.accentInk, fontSize: 10.5, fontFamily: fonts.bodySemi }}>{badge}</Text></View>}
       </Animated.View>
     </Pressable>

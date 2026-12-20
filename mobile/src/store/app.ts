@@ -398,8 +398,11 @@ export const useApp = createWithEqualityFn<State & Actions>()(
           // Loyalty reward: the cheapest plate is on the house.
           const reward = opts.useReward && items.length ? Math.min(...items.map((l) => l.unitPrice)) : 0;
           const subtotal = items.reduce((a, l) => a + l.qty * l.unitPrice, 0) + donation - reward;
-          const fee = count * SERVICE_FEE;
+          // Bring-a-friend credit: one service fee waived.
+          const credit = (u.feeCredits ?? 0) > 0 && count > 0 ? SERVICE_FEE : 0;
+          const fee = count * SERVICE_FEE - credit;
           const t: Ticket = { id: uid('t_'), code: ticketCode(), eventId, userId: u.id, kind: 'paid', lines: items, subtotal, fee, total: subtotal + fee, createdAt: nowIso(), slotId: slot?.id, slotStart: slot?.start, ...(reward ? { reward } : {}), ...(opts.groupId ? { groupId: opts.groupId } : {}) };
+          if (credit) set((st) => ({ users: st.users.map((x) => (x.id === u.id ? { ...x, feeCredits: (x.feeCredits ?? 1) - 1 } : x)) }));
           set((s) => ({ tickets: [t, ...s.tickets] }));
           patchEvent(eventId, (e) => ({
             ...e,

@@ -57,7 +57,7 @@ const opening = new Map<string, Promise<unknown>>();
 export const remote = {
   // ---- own profile (fields the rules let the owner edit) ----
   async updateMe(patch: Partial<User>) {
-    const allowed: (keyof User)[] = ['name', 'avatarUri', 'bio', 'area', 'interests', 'notif', 'blocked', 'groupName', 'sellerType', 'showGoing'];
+    const allowed: (keyof User)[] = ['name', 'avatarUri', 'bio', 'area', 'interests', 'notif', 'blocked', 'groupName', 'sellerType', 'showGoing', 'followAreas', 'lang'];
     const clean: Record<string, unknown> = {};
     for (const k of allowed) if (k in patch) clean[k] = patch[k] ?? null;
     if (typeof clean.avatarUri === 'string' && !isRemote(clean.avatarUri)) clean.avatarUri = await uploadMedia(clean.avatarUri, 'avatars');

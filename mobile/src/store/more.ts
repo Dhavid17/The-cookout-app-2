@@ -13,6 +13,8 @@ import { LIVE } from '@/services/config';
 import { api2, type DoorTicket } from '@/services/api2';
 import { friendlyError } from '@/services/remote';
 import { purchaseHooks, useApp } from './app';
+import { demoReferralReward, useCommunity } from './community';
+import { showOrderStatus } from '@/services/notifications';
 import type { Badge, Cohost, CohostRole, Credential, Friendship, Group, LoyaltyCard, NotifType, SellerType, Ticket } from '@/data/types';
 import type { Insights } from '@/services/api2';
 
@@ -520,8 +522,23 @@ let watching = false;
 export function watchAccount() {
   if (watching) return;
   watching = true;
+  // Order status on the lock screen, and invite links opened before signing in.
+  const prep: Record<string, string | undefined> = {};
+  useApp.subscribe((st) => {
+    for (const t of st.tickets) {
+      if (t.userId !== st.meId || prep[t.id] === t.prepStatus) continue;
+      const first = !(t.id in prep);
+      prep[t.id] = t.prepStatus;
+      if (first && t.prepStatus !== 'preparing' && t.prepStatus !== 'ready') continue;
+      if (!t.prepStatus) continue;
+      const e = st.events.find((x) => x.id === t.eventId);
+      void showOrderStatus({ ticketId: t.id, title: e?.title ?? 'Your order', status: t.prepStatus, place: e?.venue.name });
+    }
+    if (st.meId && useCommunity.getState().pendingRef) void useCommunity.getState().claimReferral(useCommunity.getState().pendingRef!);
+  });
   // Demo builds: stamp loyalty cards and mark group members paid, as the payment webhook does live.
   if (!LIVE) purchaseHooks.push((t, ev) => {
+    demoReferralReward(t.userId);
     const host = useApp.getState().users.find((u) => u.id === ev.hostId);
     const plates = t.lines.reduce((a, l) => a + l.qty, 0);
     if (host?.loyalty?.every) {
